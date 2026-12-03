@@ -3,13 +3,16 @@
 //! (`diagram-document`), and the document is written as a page
 //! (`diagram-html`) or rendered as a picture (`diagram-render`). Both
 //! outputs are written from the same document, so they show the same thing.
+//! A change between two versions is told by a report of `diagram-change`,
+//! re-exported as [`change`].
 //!
 //! The end-to-end tests of this repository live with this crate, in
 //! `tests/`, and the diagrams they run are in `cases/`.
 
 use std::fmt;
 
-pub use diagram_document::{self as document, Animation, Document, Hint, Report, Subject};
+pub use diagram_change::{self as change, Report, Subject};
+pub use diagram_document::{self as document, Animation, Document, Hint};
 pub use diagram_format::{self as format, Diagram, Finding, Findings, Read};
 pub use diagram_html::{self as html, Options};
 pub use diagram_render::{self as render, MotionFormat, Renderer, StillFormat};

@@ -4,3 +4,8 @@ version = "gitpile/1"
 type = "relies-on"
 target = "@format"
 title = "lays out and paints the diagram it reads"
+
+[[edges]]
+type = "relies-on"
+target = "@change"
+title = "draws the change its report tells, element by element"

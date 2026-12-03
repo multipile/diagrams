@@ -34,7 +34,8 @@ pub mod theme;
 
 use diagram_format::Diagram;
 
-pub use diff::{Diff, Report, Subject};
+pub use diagram_change::{Report, Subject};
+pub use diff::Diff;
 pub use document::Document;
 pub use hint::{Hint, hints};
 pub use layout::layout;

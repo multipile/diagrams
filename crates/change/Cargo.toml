@@ -1,0 +1,12 @@
+[package]
+name = "diagram-change"
+description = "What changed between two versions of a diagram, as a report that names each element the same way"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+diagram-format.workspace = true

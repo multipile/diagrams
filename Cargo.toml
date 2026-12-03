@@ -4,7 +4,7 @@
 # `cargo test -p <crate>`.
 [workspace]
 resolver = "3"
-members = ["crates/format", "crates/document", "crates/html", "crates/render", "crates/pipeline"]
+members = ["crates/format", "crates/change", "crates/document", "crates/html", "crates/render", "crates/pipeline"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,7 @@ publish = false
 
 [workspace.dependencies]
 diagram-format = { path = "crates/format" }
+diagram-change = { path = "crates/change" }
 diagram-document = { path = "crates/document" }
 diagram-html = { path = "crates/html" }
 diagram-render = { path = "crates/render" }

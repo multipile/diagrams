@@ -15,96 +15,27 @@
 //! moving, and is not reported. Neither is its metadata, which nothing here
 //! reads.
 
+pub use diagram_change::{Report, Subject};
+
 use crate::scene::*;
 
-/// What a [`Report`] names: an element or a line of a diagram.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Subject {
-    /// An element the file names by a key: a box, an actor, a state, a
-    /// step, a task, a part. A tree's item is named by the names on its
-    /// path from the root, joined by ` / `, and a nested diagram's level by
-    /// `level-1` for the outermost, `level-2` for the next.
-    Element(String),
-    /// A `line` or a `cycle`, by the keys of the two elements it joins.
-    Line { from: String, to: String },
-    /// Anything else a diagram draws, by the id its layout gives it, the
-    /// same in every version: a lane `lane:<key>`, a message
-    /// `message:<from>-><to>:<label>`, a transition
-    /// `transition:<from>-><to>:<on>`, a zone `zone:<n>`. It is the id of
-    /// the element's node in the document. An element or a line with a key
-    /// can be named this way too: of two lines between the same two
-    /// elements, `line:a->b` is the first and `line:a->b#2` the second.
-    Shape(String),
-}
-
-impl Subject {
-    pub fn element(key: impl Into<String>) -> Subject {
-        Subject::Element(key.into())
-    }
-
-    pub fn line(from: impl Into<String>, to: impl Into<String>) -> Subject {
-        Subject::Line {
-            from: from.into(),
-            to: to.into(),
-        }
-    }
-
-    pub fn shape(id: impl Into<String>) -> Subject {
-        Subject::Shape(id.into())
-    }
-}
-
-/// What changed between two versions of a diagram, as its caller reports
-/// it: plain data, to read and to change. [`compare`] gives the report of
-/// what is drawn differently, and [`diff`] draws whatever a report says.
-///
-/// A subject in more than one list is drawn as the first of added, removed
-/// and changed that names it. A subject neither version has is not drawn.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Report {
-    pub added: Vec<Subject>,
-    pub removed: Vec<Subject>,
-    pub changed: Vec<Subject>,
-}
-
-impl Report {
-    /// Whether the report says nothing.
-    pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
-    }
-
-    /// Whether any list names `subject`.
-    pub fn names(&self, subject: &Subject) -> bool {
-        [&self.added, &self.removed, &self.changed]
-            .iter()
-            .any(|list| list.contains(subject))
-    }
-
-    /// Reports `subject` as changed, unless the report names it already.
-    pub fn change(&mut self, subject: Subject) {
-        if !self.names(&subject) {
-            self.changed.push(subject);
-        }
-    }
-
-    /// What the report says of an element: by its key or its two ends, or
-    /// by its id.
-    fn status(&self, element: &Element) -> Status {
-        let keyed = element.shape.subject();
-        let shape = Subject::Shape(element.id.clone());
-        let named = |list: &[Subject]| {
-            list.iter()
-                .any(|subject| Some(subject) == keyed.as_ref() || *subject == shape)
-        };
-        if named(&self.added) {
-            Status::Added
-        } else if named(&self.removed) {
-            Status::Removed
-        } else if named(&self.changed) {
-            Status::Changed
-        } else {
-            Status::Same
-        }
+/// What `report` says of an element: by its key or its two ends, or by
+/// its id.
+fn status(report: &Report, element: &Element) -> Status {
+    let keyed = element.shape.subject();
+    let shape = Subject::Shape(element.id.clone());
+    let named = |list: &[Subject]| {
+        list.iter()
+            .any(|subject| Some(subject) == keyed.as_ref() || *subject == shape)
+    };
+    if named(&report.added) {
+        Status::Added
+    } else if named(&report.removed) {
+        Status::Removed
+    } else if named(&report.changed) {
+        Status::Changed
+    } else {
+        Status::Same
     }
 }
 
@@ -186,7 +117,7 @@ impl Diff {
 pub fn diff(before: &Scene, after: &Scene, report: &Report) -> Diff {
     let mut elements = Vec::new();
     for element in &after.elements {
-        let status = report.status(element);
+        let status = status(report, element);
         let Some(old) = before.element(&element.id) else {
             elements.push(DiffElement {
                 element: Element {
@@ -248,7 +179,7 @@ pub fn diff(before: &Scene, after: &Scene, report: &Report) -> Diff {
         if after.element(&element.id).is_none() {
             elements.push(DiffElement {
                 element: Element {
-                    status: report.status(element),
+                    status: status(report, element),
                     ..element.clone()
                 },
                 role: Role::Removed,

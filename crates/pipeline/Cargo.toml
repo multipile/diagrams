@@ -14,6 +14,7 @@ path = "src/main.rs"
 
 [dependencies]
 diagram-format.workspace = true
+diagram-change.workspace = true
 diagram-document.workspace = true
 diagram-html.workspace = true
 diagram-render.workspace = true

@@ -200,9 +200,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagram-change"
+version = "0.1.0"
+dependencies = [
+ "diagram-format",
+]
+
+[[package]]
 name = "diagram-document"
 version = "0.1.0"
 dependencies = [
+ "diagram-change",
  "diagram-format",
 ]
 
@@ -226,6 +234,7 @@ dependencies = [
 name = "diagram-pipeline"
 version = "0.1.0"
 dependencies = [
+ "diagram-change",
  "diagram-document",
  "diagram-format",
  "diagram-html",

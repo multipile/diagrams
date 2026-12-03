@@ -6,6 +6,7 @@
 //! (`box:cli`, `line:cli->storage`), so two scenes can be compared element
 //! by element.
 
+use diagram_change::Subject;
 use diagram_format::Look;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -101,7 +102,7 @@ impl Scene {
     }
 
     /// How many elements a report names by `subject`.
-    pub fn count(&self, subject: &crate::Subject) -> usize {
+    pub fn count(&self, subject: &Subject) -> usize {
         self.elements
             .iter()
             .filter(|element| element.shape.subject().as_ref() == Some(subject))
@@ -185,11 +186,11 @@ impl Shape {
     /// What a report names the shape by: the key the file names an
     /// element by, or the keys of the two elements a line joins. None for a
     /// shape the file names by no key, which a report names by its id.
-    pub fn subject(&self) -> Option<crate::Subject> {
+    pub fn subject(&self) -> Option<Subject> {
         match self {
-            Shape::Box(shape) => shape.key.clone().map(crate::Subject::Element),
-            Shape::Region(shape) => shape.key.clone().map(crate::Subject::Element),
-            Shape::Line(shape) => shape.ends.clone().map(|(from, to)| crate::Subject::Line { from, to }),
+            Shape::Box(shape) => shape.key.clone().map(Subject::Element),
+            Shape::Region(shape) => shape.key.clone().map(Subject::Element),
+            Shape::Line(shape) => shape.ends.clone().map(|(from, to)| Subject::Line { from, to }),
             _ => None,
         }
     }
