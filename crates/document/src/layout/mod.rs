@@ -4,7 +4,9 @@
 //! for a dependency diagram, lanes and columns for a process, a row of
 //! lifelines for a sequence. The diagram never says where anything goes.
 //! Each layout draws on a [`Canvas`] from the top left, and the canvas
-//! makes room for the heading and the note when it is done.
+//! makes room for the heading and the note when it is done. Every element
+//! the file names takes its id from `diagram_change::id`, and every element
+//! only the layout makes says which of those it is drawn for.
 
 mod architecture;
 mod channel;
@@ -54,18 +56,26 @@ pub struct Canvas {
 }
 
 impl Canvas {
-    /// Places a shape. A second element with the same id is given `#2`.
+    /// Places a shape the file names, by the id `diagram_change::id` gives
+    /// it. No two are the same: `diagram_format::read` refuses a key given
+    /// twice, and the change pile numbers what repeats.
     pub fn push(&mut self, id: impl Into<String>, step: u32, shape: Shape) {
-        let id = id.into();
-        let mut unique = id.clone();
-        let mut n = 2;
-        while !self.ids.insert(unique.clone()) {
-            unique = format!("{id}#{n}");
-            n += 1;
-        }
+        self.place(id.into(), Origin::Named, step, shape);
+    }
+
+    /// Places a shape only the layout makes, drawn for `owner`, the id of
+    /// an element the file names, or for none.
+    pub fn derived(&mut self, id: impl Into<String>, owner: Option<String>, step: u32, shape: Shape) {
+        self.place(id.into(), Origin::Derived { owner }, step, shape);
+    }
+
+    fn place(&mut self, id: String, origin: Origin, step: u32, shape: Shape) {
+        let new = self.ids.insert(id.clone());
+        debug_assert!(new, "two elements with the id {id}");
         self.elements.push(Element {
-            id: unique,
+            id,
             step,
+            origin,
             status: Status::Same,
             shape,
         });

@@ -3,6 +3,7 @@
 //! over its children. A line runs as a bus: from the parent, across over
 //! the children, and into each.
 
+use diagram_change::id;
 use diagram_format::{Branch, Flow, Tree};
 
 use super::{Canvas, line_shape, uniform_height, uniform_width};
@@ -39,7 +40,7 @@ pub fn layout(body: &Tree, canvas: &mut Canvas) {
     };
     for (branch, across, depth) in &placed {
         canvas.item(
-            format!("item:{}", branch.item.key),
+            id::item(&branch.item.key),
             2 * *depth as u32,
             &branch.item,
             rect_of(*across, *depth),
@@ -72,7 +73,7 @@ pub fn layout(body: &Tree, canvas: &mut Canvas) {
             };
             let points = crate::geometry::simplify(points);
             canvas.push(
-                format!("line:{}->{}", branch.item.key, child.item.key),
+                id::tree_line(&branch.item.key, &child.item.key),
                 2 * *child_depth as u32 - 1,
                 Shape::Line(line_shape(points, Head::None, false, Tone::Muted, None)),
             );

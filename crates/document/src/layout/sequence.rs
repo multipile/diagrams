@@ -6,7 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use diagram_format::{Arrow, ArrowKind, FragmentKind, Message, Sequence};
+use diagram_change::id;
+use diagram_format::{Arrow, ArrowKind, Fragment, FragmentKind, Message, Sequence};
 
 use super::{Canvas, line_shape, uniform_height, uniform_width};
 use crate::geometry::{label_width, mono_width, snap};
@@ -31,8 +32,11 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
     let mut rows: Vec<(&Arrow, i32)> = Vec::new();
     let mut frames: Vec<Frame> = Vec::new();
     let mut y = h + 12;
-    walk(&body.messages, &mut y, &mut rows, &mut frames);
+    let fragments = id::fragments(body);
+    walk(&body.messages, &fragments, &mut y, &mut rows, &mut frames);
     let bottom = y + 24;
+    // Each row's id, in the same time order.
+    let ids = id::messages(body);
 
     // The space between neighbouring actors fits the labels between them.
     let mut pitch = vec![w + 48; body.actors.len()];
@@ -55,8 +59,9 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
     let left = centers[0] - w / 2;
     let right = centers.last().copied().unwrap_or(0) + w / 2 + SELF_W;
 
-    // Where each actor holds control: from a call to it, to its reply.
-    let mut bars: Vec<(usize, i32, i32)> = Vec::new();
+    // Where each actor holds control: from a call to it, to its reply, and
+    // the row of the call.
+    let mut bars: Vec<(usize, i32, i32, usize)> = Vec::new();
     for (n, (arrow, y1)) in rows.iter().enumerate() {
         if arrow.kind != ArrowKind::Call || arrow.from == arrow.to {
             continue;
@@ -65,20 +70,16 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
             .iter()
             .find(|(reply, _)| reply.kind == ArrowKind::Reply && reply.from == arrow.to && reply.to == arrow.from)
         {
-            bars.push((index[arrow.to.as_str()], *y1, *y2));
+            bars.push((index[arrow.to.as_str()], *y1, *y2, n));
         }
     }
-    let active = |actor: usize, y: i32| bars.iter().any(|(a, y1, y2)| *a == actor && *y1 <= y && y <= *y2);
+    let active = |actor: usize, y: i32| bars.iter().any(|(a, y1, y2, _)| *a == actor && *y1 <= y && y <= *y2);
 
     for (i, actor) in body.actors.iter().enumerate() {
-        canvas.item(
-            format!("actor:{}", actor.key),
-            0,
-            actor,
-            Rect::new(centers[i] - w / 2, 0, w, h),
-        );
-        canvas.push(
+        canvas.item(id::actor(&actor.key), 0, actor, Rect::new(centers[i] - w / 2, 0, w, h));
+        canvas.derived(
             format!("lifeline:{}", actor.key),
+            Some(id::actor(&actor.key)),
             0,
             Shape::Region(RegionShape {
                 key: None,
@@ -94,10 +95,10 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
     }
 
     let step_of = |y: i32| -> u32 { rows.iter().position(|(_, at)| *at >= y).unwrap_or(rows.len()) as u32 + 1 };
-    for (n, frame) in frames.iter().enumerate() {
+    for frame in &frames {
         let rect = Rect::new(left - 16, frame.top, right - left + 32, frame.bottom - frame.top);
         canvas.push(
-            format!("fragment:{n}"),
+            frame.id.clone(),
             step_of(frame.top),
             Shape::Region(RegionShape {
                 key: None,
@@ -111,8 +112,9 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
             }),
         );
         if let Some(divider) = frame.divider {
-            canvas.push(
-                format!("fragment:{n}:else"),
+            canvas.derived(
+                format!("{}:else", frame.id),
+                Some(frame.id.clone()),
                 step_of(divider),
                 Shape::Line(line_shape(
                     vec![Point::new(rect.x, divider), Point::new(rect.right(), divider)],
@@ -123,8 +125,9 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
                 )),
             );
             let text = format!("[{}]", frame.guards[1]).to_uppercase();
-            canvas.push(
-                format!("fragment:{n}:guard"),
+            canvas.derived(
+                format!("{}:guard", frame.id),
+                Some(frame.id.clone()),
                 step_of(divider),
                 Shape::Text(TextShape {
                     at: Point::new(rect.x + 8, divider + 4),
@@ -137,9 +140,10 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
         }
     }
 
-    for (n, (actor, y1, y2)) in bars.iter().enumerate() {
-        canvas.push(
+    for (n, (actor, y1, y2, call)) in bars.iter().enumerate() {
+        canvas.derived(
             format!("activation:{}:{n}", body.actors[*actor].key),
+            Some(ids[*call].clone()),
             step_of(*y1),
             Shape::Region(RegionShape {
                 key: None,
@@ -154,7 +158,7 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
         );
     }
 
-    for (n, (arrow, y)) in rows.iter().enumerate() {
+    for (n, ((arrow, y), message_id)) in rows.iter().zip(&ids).enumerate() {
         let (a, b) = (index[arrow.from.as_str()], index[arrow.to.as_str()]);
         let (head, dashed) = match arrow.kind {
             ArrowKind::Call | ArrowKind::SelfCall => (Head::Arrow, false),
@@ -188,15 +192,12 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
         };
         let mut shape = line_shape(points, head, dashed, tone, None);
         shape.label = Some(Label { text: label, at });
-        canvas.push(
-            format!("message:{}->{}:{}", arrow.from, arrow.to, arrow.label),
-            n as u32 + 1,
-            Shape::Line(shape),
-        );
+        canvas.push(message_id.clone(), n as u32 + 1, Shape::Line(shape));
     }
 }
 
 struct Frame {
+    id: String,
     kind: &'static str,
     guards: Vec<String>,
     top: i32,
@@ -204,7 +205,13 @@ struct Frame {
     divider: Option<i32>,
 }
 
-fn walk<'m>(messages: &'m [Message], y: &mut i32, rows: &mut Vec<(&'m Arrow, i32)>, frames: &mut Vec<Frame>) {
+fn walk<'m>(
+    messages: &'m [Message],
+    ids: &[(&Fragment, String)],
+    y: &mut i32,
+    rows: &mut Vec<(&'m Arrow, i32)>,
+    frames: &mut Vec<Frame>,
+) {
     for message in messages {
         match message {
             Message::Arrow(arrow) => {
@@ -224,10 +231,15 @@ fn walk<'m>(messages: &'m [Message], y: &mut i32, rows: &mut Vec<(&'m Arrow, i32
                         divider = Some(*y);
                         *y += 16;
                     }
-                    walk(&case.messages, y, rows, frames);
+                    walk(&case.messages, ids, y, rows, frames);
                 }
                 *y += 16;
+                let (_, id) = ids
+                    .iter()
+                    .find(|(f, _)| std::ptr::eq(*f, fragment))
+                    .expect("an id for every fragment");
                 frames.push(Frame {
+                    id: id.clone(),
                     kind: match fragment.kind {
                         FragmentKind::Opt => "OPT",
                         FragmentKind::Loop => "LOOP",

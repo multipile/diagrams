@@ -61,7 +61,8 @@ pub struct Changes {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
     /// The element of the scene it draws, the same in every version of the
-    /// diagram: `box:cli`.
+    /// diagram but for the few the file names only by their place:
+    /// `box:cli`.
     pub id: Option<String>,
     /// The key of the element it draws, when the file names the element by
     /// one: a box, a state, a level.

@@ -1,6 +1,7 @@
 //! Scopes inside scopes. Each level is drawn inside the one before, with
 //! the same space between each pair, and its label at its top left.
 
+use diagram_change::id;
 use diagram_format::Nested;
 
 use super::Canvas;
@@ -37,7 +38,7 @@ pub fn layout(body: &Nested, canvas: &mut Canvas) {
             inner_h + (LABEL_H + PAD) * inside,
         );
         canvas.push(
-            format!("level:{}", level.key),
+            id::level(&level.key),
             index as u32,
             Shape::Region(RegionShape {
                 key: Some(level.key.clone()),

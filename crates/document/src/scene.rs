@@ -115,12 +115,37 @@ impl Scene {
     }
 }
 
+/// Where an element of a scene comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// The file names it, and its id is the one `diagram_change::id` gives.
+    Named,
+    /// Only the layout makes it, such as a lifeline or the dot a state
+    /// machine starts from. `owner` is the id of the element the file names
+    /// that it is drawn for, an actor or the start state, or none when it
+    /// is drawn for no one element, such as a treemap's legend.
+    Derived { owner: Option<String> },
+}
+
+impl Origin {
+    /// The id of the element it is drawn for, when only the layout makes it.
+    pub fn owner(&self) -> Option<&str> {
+        match self {
+            Origin::Named => None,
+            Origin::Derived { owner } => owner.as_deref(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Element {
-    /// The same in every version of the diagram, for the same element.
+    /// The same in every version of the diagram, for the same element, but
+    /// for the few the file names only by their place.
     pub id: String,
     /// When it appears in a reveal: elements of one step appear together.
     pub step: u32,
+    /// Whether the file names the element, or only the layout makes it.
+    pub origin: Origin,
     pub status: Status,
     pub shape: Shape,
 }

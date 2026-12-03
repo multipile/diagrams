@@ -6,6 +6,10 @@
 //! and whoever reports it: an element by its key, a line by the keys of its
 //! two ends, and anything else by its id.
 //!
+//! It gives the id of every element a diagram file names ([`id`]), the
+//! same in every version but for the few named by their place, and lists each with the subject a report names it
+//! by ([`elements`]).
+//!
 //! ```
 //! use diagram_change::{Report, Subject};
 //! let mut report = Report::default();
@@ -15,6 +19,11 @@
 //! assert_eq!(report.changed, vec![Subject::element("storage")]);
 //! assert!(report.names(&Subject::element("storage")));
 //! ```
+
+pub mod id;
+mod named;
+
+pub use named::{Named, elements};
 
 /// What a [`Report`] names: an element or a line of a diagram.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -26,8 +35,8 @@ pub enum Subject {
     Element(String),
     /// A `line` or a `cycle`, by the keys of the two elements it joins.
     Line { from: String, to: String },
-    /// Anything else a diagram draws, by the id whatever draws it gives it,
-    /// the same in every version: a lane `lane:<key>`, a message
+    /// Anything else a diagram names, by its id ([`id`]), the same in every
+    /// version but for the few named by their place: a lane `lane:<key>`, a treemap's `measure`, a message
     /// `message:<from>-><to>:<label>`, a transition
     /// `transition:<from>-><to>:<on>`, a zone `zone:<n>`. An element or a
     /// line with a key can be named this way too: of two lines between the

@@ -4,6 +4,7 @@
 //! compare two of them. Larger parts are filled stronger. A part too small
 //! for its name shows its short name, and is named in full under the map.
 
+use diagram_change::id;
 use diagram_format::Treemap;
 
 use super::{Canvas, item_box};
@@ -66,19 +67,29 @@ pub fn layout(body: &Treemap, canvas: &mut Canvas) {
                 shape.foot = None;
             }
         }
-        canvas.push(format!("part:{}", part.item.key), rank as u32, Shape::Box(shape));
+        canvas.push(id::part(&part.item.key), rank as u32, Shape::Box(shape));
     }
 
     let mut y = H as i32 + 12;
-    let mut lines = vec![format!("AREA: {}", body.measure.to_uppercase())];
+    // Each line under the map, with what the file names that it is drawn
+    // for: the measure, the source, and the legend for nothing the file
+    // names, since a part goes in it only when it is too small.
+    let mut lines = vec![(
+        format!("AREA: {}", body.measure.to_uppercase()),
+        Some(id::MEASURE.to_string()),
+    )];
     if !legend.is_empty() {
-        lines.push(legend.join(" · ").to_uppercase());
+        lines.push((legend.join(" · ").to_uppercase(), None));
     }
-    lines.push(format!("SOURCE: {}", body.source.to_uppercase()));
+    lines.push((
+        format!("SOURCE: {}", body.source.to_uppercase()),
+        Some(id::SOURCE.to_string()),
+    ));
     let last = body.parts.len() as u32;
-    for (index, text) in lines.into_iter().enumerate() {
-        canvas.push(
+    for (index, (text, owner)) in lines.into_iter().enumerate() {
+        canvas.derived(
             format!("caption:{index}"),
+            owner,
             last,
             Shape::Text(TextShape {
                 at: Point::new(0, y),

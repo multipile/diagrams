@@ -3,4 +3,4 @@ version = "gitpile/1"
 [[edges]]
 type = "relies-on"
 target = "@format"
-title = "names what a diagram is made of, as the diagram every reader reads into says it"
+title = "names every element of the diagram every reader reads into"
