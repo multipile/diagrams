@@ -230,7 +230,7 @@ nix flake check     # build, every test, clippy, rustfmt and the cases as data, 
 cargo test          # the same tests
 ```
 
-The end-to-end tests keep what they make in `target/tmp/e2e/`: each case's page, picture, reveal and diff, to look at.
+The end-to-end tests keep what they make in `target/tmp/e2e/`: each case's page, picture, reveal and diff, to look at. `diagram-change`'s own test writes each case and each pair in `target/tmp/e2e/outline/` as a plain outline, every element with its kind, what it shows, what it joins and how it changed, under what holds it, from the file alone, as a writer that lays nothing out would.
 
 CI runs `nix flake check` on every pull request ([`check`](.github/workflows/check.yml)). A second workflow, [`test diagrams`](.github/workflows/test-diagrams.yml), renders every case as a picture and every pair as its diff, and shows them in the pull request's description, between `<!-- test-diagrams -->` and `<!-- /test-diagrams -->`, with each picture no run had stored before marked new. It stores each picture on the `assets/test-diagrams` branch, named by the SHA-256 of its bytes, so a picture is stored once. A pull request from a fork has a read-only token: its pictures are rendered, and not shown.
 

@@ -29,7 +29,7 @@ pub mod id;
 mod named;
 
 pub use compare::{DiffError, Marked, compare};
-pub use named::{Named, elements};
+pub use named::{ElementKind, Named, elements};
 
 /// What a [`Report`] names: an element or a line of a diagram.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]

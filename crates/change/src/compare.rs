@@ -61,7 +61,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use diagram_format::Diagram;
 
-use crate::named::{Entry, entries};
+use crate::named::{Entry, Named, entries};
 use crate::{Report, Status, Subject};
 
 /// Why two diagrams cannot be compared.
@@ -146,6 +146,9 @@ pub struct Marked {
     /// Each element of the drawn diagram, by its id, with the id the same
     /// element has in the first version, if it has one.
     first: BTreeMap<String, Option<String>>,
+    /// The inverse of `first`: each element of the first version the
+    /// drawn diagram has, by its first-version id, with its drawn id.
+    drawn: BTreeMap<String, String>,
 }
 
 impl Marked {
@@ -158,6 +161,7 @@ impl Marked {
             statuses: BTreeMap::new(),
             removed: BTreeSet::new(),
             first: BTreeMap::new(),
+            drawn: BTreeMap::new(),
         }
     }
 
@@ -184,6 +188,10 @@ impl Marked {
         for (a, entry) in new.iter().enumerate() {
             first.insert(entry.named.id.clone(), matched[a].map(|b| old[b].named.id.clone()));
         }
+        let drawn = first
+            .iter()
+            .filter_map(|(id, first)| first.clone().map(|first| (first, id.clone())))
+            .collect();
         let mut statuses = BTreeMap::new();
         for entry in &new {
             let status = if names(&report.added, entry) {
@@ -207,6 +215,7 @@ impl Marked {
             statuses,
             removed,
             first,
+            drawn,
         })
     }
 
@@ -259,6 +268,43 @@ impl Marked {
     /// names nothing by.
     pub fn first(&self, id: &str) -> Option<&str> {
         self.first.get(id).and_then(|first| first.as_deref())
+    }
+
+    /// The inverse of [`Marked::first`]: the id the drawn diagram has for
+    /// the element of the first version with `id`. None for an element the
+    /// drawn diagram does not have, or an id the first version names
+    /// nothing by.
+    pub fn drawn(&self, id: &str) -> Option<&str> {
+        self.drawn.get(id).map(String::as_str)
+    }
+
+    /// The elements of the first version the report says were removed, as
+    /// [`elements`](crate::elements) gives them, in the first version's
+    /// order. Each holder in `within` is named as the drawn diagram has it,
+    /// when it has it, or else by its own id, as another removed element:
+    /// so that a writer can put each removed element under its holder,
+    /// though a repeat or an element named by its place is numbered
+    /// otherwise in the drawn diagram. A holder is never a repeat, and the
+    /// drawn diagram never has an element named by a removed holder's id,
+    /// since an id both versions name is the same element. Empty for a
+    /// plain diagram.
+    pub fn removed(&self) -> Vec<Named> {
+        let Some(before) = &self.before else {
+            return Vec::new();
+        };
+        entries(before)
+            .into_iter()
+            .map(|entry| entry.named)
+            .filter(|named| self.removed.contains(&named.id))
+            .map(|mut named| {
+                for holder in &mut named.within {
+                    if let Some(drawn) = self.drawn(holder) {
+                        *holder = drawn.to_string();
+                    }
+                }
+                named
+            })
+            .collect()
     }
 }
 
