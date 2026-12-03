@@ -1,12 +1,12 @@
 //! A diagram laid out: every element placed, with nothing left to decide but
 //! how it looks.
 //!
-//! A layout makes a scene from a diagram, and the HTML writer draws it. Each
-//! element has an id that stays the same between two versions of a diagram
-//! (`box:cli`, `line:cli->storage`), so two scenes can be compared element
-//! by element.
+//! A layout makes a scene from a diagram, and it is painted into a
+//! document. Each element has an id that stays the same between two
+//! versions of a diagram (`box:cli`, `line:cli->storage`), so two scenes
+//! can be compared element by element. A scene knows nothing of a change:
+//! how each element changed is carried beside it only in a diff.
 
-use diagram_change::Subject;
 use diagram_format::Look;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -75,17 +75,6 @@ impl Rect {
     }
 }
 
-/// How an element changed between two versions of a diagram, as a report
-/// says it did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Status {
-    #[default]
-    Same,
-    Added,
-    Removed,
-    Changed,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scene {
     pub width: i32,
@@ -99,14 +88,6 @@ pub struct Scene {
 impl Scene {
     pub fn element(&self, id: &str) -> Option<&Element> {
         self.elements.iter().find(|element| element.id == id)
-    }
-
-    /// How many elements a report names by `subject`.
-    pub fn count(&self, subject: &Subject) -> usize {
-        self.elements
-            .iter()
-            .filter(|element| element.shape.subject().as_ref() == Some(subject))
-            .count()
     }
 
     /// The last step of the reveal, for its timing.
@@ -146,7 +127,6 @@ pub struct Element {
     pub step: u32,
     /// Whether the file names the element, or only the layout makes it.
     pub origin: Origin,
-    pub status: Status,
     pub shape: Shape,
 }
 
@@ -205,18 +185,6 @@ impl Shape {
             ),
             Shape::Text(shape) => format!("text|{}|{:?}", shape.text, shape.style),
             Shape::Dot(shape) => format!("dot|{}", shape.ring),
-        }
-    }
-
-    /// What a report names the shape by: the key the file names an
-    /// element by, or the keys of the two elements a line joins. None for a
-    /// shape the file names by no key, which a report names by its id.
-    pub fn subject(&self) -> Option<Subject> {
-        match self {
-            Shape::Box(shape) => shape.key.clone().map(Subject::Element),
-            Shape::Region(shape) => shape.key.clone().map(Subject::Element),
-            Shape::Line(shape) => shape.ends.clone().map(|(from, to)| Subject::Line { from, to }),
-            _ => None,
         }
     }
 

@@ -205,6 +205,12 @@ fn a_diagram_marks_the_elements_a_change_touched_by_key() {
     keep("the-cli-crates-storage-changed", "png", &png);
     let unmarked = diagram_pipeline::changed_document(&case.source, &[]).unwrap();
     assert!(!diagram_html::page(&unmarked, &diagram_pipeline::Options::default()).contains("data-id=\"badge:"));
+    // Marked with nothing, it is still drawn as a comparison, which changed
+    // nothing; drawn on its own, it is no comparison at all.
+    let changes = unmarked.changes.expect("a comparison");
+    assert_eq!((changes.added, changes.removed, changes.changed), (0, 0, 0));
+    let plain = diagram_pipeline::document(&case.source, diagram_pipeline::Animation::None).unwrap();
+    assert!(plain.changes.is_none());
     // Only a key names a box, never what it shows.
     let by_sub = diagram_pipeline::changed_document(&case.source, &["crates/storage"]).unwrap();
     assert_eq!(by_sub.changes.unwrap().changed, 0);

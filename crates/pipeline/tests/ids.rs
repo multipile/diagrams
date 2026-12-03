@@ -8,6 +8,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common::*;
+use diagram_document::diff;
 use diagram_document::scene::{Origin, Scene};
 use diagram_pipeline::change::{self, id};
 use diagram_pipeline::format::Body;
@@ -91,8 +92,8 @@ fn the_layout_gives_every_element_the_file_names_the_id_change_gives_it() {
             let Some(named) = named.iter().find(|named| named.id == element.id) else {
                 continue;
             };
-            let subject = match element.shape.subject() {
-                Some(subject) if scene.count(&subject) <= 1 => subject,
+            let subject = match diff::subject(&element.shape) {
+                Some(subject) if diff::count(&scene, &subject) <= 1 => subject,
                 _ => change::Subject::Shape(element.id.clone()),
             };
             assert_eq!(named.subject, subject, "{}: {}", case.name, element.id);

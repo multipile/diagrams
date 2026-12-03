@@ -1,14 +1,15 @@
 //! How a change to a diagram is told: what was added, removed and changed
 //! between two versions, as a [`Report`] of [`Subject`]s, plain data its
-//! caller reads, and may change.
+//! caller reads, and may change, and the [`Status`] a report gives an
+//! element.
 //!
 //! A subject names an element the same way in every version of a diagram,
 //! and whoever reports it: an element by its key, a line by the keys of its
 //! two ends, and anything else by its id.
 //!
 //! It gives the id of every element a diagram file names ([`id`]), the
-//! same in every version but for the few named by their place, and lists each with the subject a report names it
-//! by ([`elements`]).
+//! same in every version but for the few named by their place, and lists
+//! each with the subject a report names it by ([`elements`]).
 //!
 //! ```
 //! use diagram_change::{Report, Subject};
@@ -95,4 +96,15 @@ impl Report {
             self.changed.push(subject);
         }
     }
+}
+
+/// How an element changed between two versions of a diagram, as a report
+/// says it did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Status {
+    #[default]
+    Same,
+    Added,
+    Removed,
+    Changed,
 }

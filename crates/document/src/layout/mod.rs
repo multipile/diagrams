@@ -76,7 +76,6 @@ impl Canvas {
             id,
             step,
             origin,
-            status: Status::Same,
             shape,
         });
     }
