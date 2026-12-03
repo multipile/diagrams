@@ -1,0 +1,21 @@
+// diff: added=0 removed=0 changed=1
+diagram sequence version=1 {
+  title "A read answered from the cache or storage"
+  desc "The server answers from its cache when it can, and from storage when it cannot."
+
+  actor client "client"
+  actor server "server"
+  actor storage "storage" as=store
+
+  call client server "read"
+  alt {
+    case "cached" {
+      self server "read cache"
+    }
+    case "missed" {
+      call server storage "get"
+      reply storage server "rows"
+    }
+  }
+  reply server client "page"
+}

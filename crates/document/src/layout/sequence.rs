@@ -80,6 +80,7 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
         canvas.derived(
             format!("lifeline:{}", actor.key),
             Some(id::actor(&actor.key)),
+            Part::Lifeline,
             0,
             Shape::Region(RegionShape {
                 key: None,
@@ -115,6 +116,7 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
             canvas.derived(
                 format!("{}:else", frame.id),
                 Some(frame.id.clone()),
+                Part::Divider,
                 step_of(divider),
                 Shape::Line(line_shape(
                     vec![Point::new(rect.x, divider), Point::new(rect.right(), divider)],
@@ -128,6 +130,7 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
             canvas.derived(
                 format!("{}:guard", frame.id),
                 Some(frame.id.clone()),
+                Part::Guard,
                 step_of(divider),
                 Shape::Text(TextShape {
                     at: Point::new(rect.x + 8, divider + 4),
@@ -144,6 +147,7 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
         canvas.derived(
             format!("activation:{}:{n}", body.actors[*actor].key),
             Some(ids[*call].clone()),
+            Part::Activation,
             step_of(*y1),
             Shape::Region(RegionShape {
                 key: None,

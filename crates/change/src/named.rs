@@ -1,7 +1,7 @@
 //! Every element a diagram file names, with its id, the subject a report
 //! names it by, and what holds it.
 
-use diagram_format::{Body, Branch, Diagram, Fragment, Item, Message};
+use diagram_format::{Body, Branch, Diagram, Fragment, Item, Line, Message};
 
 use crate::{Subject, id};
 
@@ -26,12 +26,45 @@ pub struct Named {
 /// Every element `diagram` names: each kind in the order the file writes
 /// them.
 pub fn elements(diagram: &Diagram) -> Vec<Named> {
+    entries(diagram).into_iter().map(|entry| entry.named).collect()
+}
+
+/// An element the file names, with what a comparison reads of it.
+#[derive(Debug, Clone)]
+pub(crate) struct Entry {
+    pub named: Named,
+    /// Its id before it is numbered: the same for every repeat of it.
+    pub base: String,
+    /// What the file says of it, apart from where it stands and its
+    /// metadata, as [`crate::compare`] reads it: two versions of the
+    /// element that say the same are the same.
+    pub said: String,
+    /// The key or the two ends it has, whether or not another element
+    /// shares them, which a report may still name it by.
+    pub keyed: Option<Subject>,
+}
+
+/// What every item says: its name, its second line, its look and its
+/// focus. Its key is what names it, and its metadata no part of it.
+fn item_said(item: &Item) -> String {
+    format!("{:?}|{:?}|{:?}|{}", item.name, item.sub, item.look, item.focal)
+}
+
+/// What a line says: its label, its kind and its focus. Its two ends are
+/// what names it.
+fn line_said(line: &Line) -> String {
+    format!("{:?}|{:?}|{}", line.label, line.kind, line.focal)
+}
+
+/// Every element `diagram` names, with what a comparison reads of it.
+pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
     let mut all = Elements::default();
     match &diagram.body {
         Body::Architecture(body) => {
             for (index, tier) in body.tiers.iter().enumerate() {
-                if tier.zone.is_some() {
-                    all.shape(id::zone(index), vec![]);
+                if let Some(zone) = &tier.zone {
+                    let said = format!("{:?}|{}", zone.label, zone.trust);
+                    all.shape(id::zone(index), None, said, vec![]);
                 }
             }
             for held in &body.boxes {
@@ -41,92 +74,125 @@ pub fn elements(diagram: &Diagram) -> Vec<Named> {
                     .position(|tier| tier.keys.contains(&held.item.key))
                     .filter(|tier| body.tiers[*tier].zone.is_some())
                     .map(id::zone);
-                all.item(id::boxed(&held.item.key), &held.item, zone.into_iter().collect());
+                all.item(
+                    id::boxed(&held.item.key),
+                    &held.item,
+                    item_said(&held.item),
+                    zone.into_iter().collect(),
+                );
                 for inner in &held.holds {
-                    all.item(id::boxed(&inner.key), inner, vec![id::boxed(&held.item.key)]);
+                    all.item(
+                        id::boxed(&inner.key),
+                        inner,
+                        item_said(inner),
+                        vec![id::boxed(&held.item.key)],
+                    );
                 }
             }
-            for (line, id) in body.lines.iter().zip(id::lines(&body.lines)) {
-                all.line(id, &line.from, &line.to);
-            }
+            all.lines(&body.lines, id::line_bases(&body.lines));
         }
         Body::Sequence(body) => {
             for actor in &body.actors {
-                all.item(id::actor(&actor.key), actor, vec![]);
+                all.item(id::actor(&actor.key), actor, item_said(actor), vec![]);
             }
-            let mut ids = id::messages(body).into_iter();
+            let mut ids = id::messages(body).into_iter().zip(id::message_bases(body));
             let fragments = id::fragments(body);
             walk(&body.messages, None, &mut ids, &fragments, &mut all);
         }
         Body::State(body) => {
             for state in &body.states {
-                all.item(id::state(&state.item.key), &state.item, vec![]);
+                let said = format!("{}|{}|{}", item_said(&state.item), state.start, state.end);
+                all.item(id::state(&state.item.key), &state.item, said, vec![]);
             }
-            for id in id::transitions(body) {
-                all.shape(id, vec![]);
+            let ids = id::transitions(body).into_iter().zip(id::transition_bases(body));
+            for (transition, (id, base)) in body.transitions.iter().zip(ids) {
+                // Whether it is on the main path only orders the states:
+                // it says where they stand.
+                let said = format!("{:?}|{:?}|{}", transition.guard, transition.action, transition.focal);
+                all.shape(id, Some(base), said, vec![]);
             }
-            if body.from_any.is_some() {
-                all.shape(id::ANY.to_string(), vec![]);
+            if let Some(any) = &body.from_any {
+                let said = format!("{:?}|{:?}", any.to, any.on);
+                all.shape(id::ANY.to_string(), None, said, vec![]);
             }
         }
         Body::Swimlane(body) => {
             for lane in &body.lanes {
-                all.shape(id::lane(&lane.key), vec![]);
+                all.shape(id::lane(&lane.key), None, format!("{:?}", lane.name), vec![]);
                 for step in &lane.steps {
-                    all.item(id::step(&step.key), step, vec![id::lane(&lane.key)]);
+                    all.item(id::step(&step.key), step, item_said(step), vec![id::lane(&lane.key)]);
                 }
             }
-            for (line, id) in body.lines.iter().zip(id::lines(&body.lines)) {
-                all.line(id, &line.from, &line.to);
-            }
+            all.lines(&body.lines, id::line_bases(&body.lines));
         }
         Body::Process(body) => {
             for column in &body.columns {
-                all.shape(id::column(&column.key), vec![]);
+                // Its number is its place among the columns.
+                let said = format!("{:?}|{}", column.label, column.focal);
+                all.shape(id::column(&column.key), None, said, vec![]);
             }
             for lane in &body.lanes {
-                all.shape(id::lane(&lane.key), vec![]);
+                let said = format!("{:?}|{:?}", lane.name, lane.badge);
+                all.shape(id::lane(&lane.key), None, said, vec![]);
                 for task in &lane.tasks {
                     let within = vec![id::lane(&lane.key), id::column(&task.column)];
-                    all.item(id::task(&task.item.key), &task.item, within);
+                    let said = format!(
+                        "{}|{:?}|{:?}|{:?}",
+                        item_said(&task.item),
+                        task.tool,
+                        task.input,
+                        task.output
+                    );
+                    all.item(id::task(&task.item.key), &task.item, said, within);
                 }
             }
-            for id in id::handoffs(body) {
-                all.shape(id, vec![]);
+            let ids = id::handoffs(body).into_iter().zip(id::handoff_bases(body));
+            for (line, (id, base)) in body.lines.iter().zip(ids) {
+                all.shape(id, Some(base), format!("{}", line.trigger), vec![]);
             }
         }
         Body::Tree(body) => {
             items(&body.root, None, &mut all);
             for branch in body.root.walk() {
                 for child in &branch.children {
-                    all.shape(id::tree_line(&branch.item.key, &child.item.key), vec![]);
+                    all.shape(
+                        id::tree_line(&branch.item.key, &child.item.key),
+                        None,
+                        String::new(),
+                        vec![],
+                    );
                 }
             }
         }
         Body::Dependency(body) => {
             for item in &body.boxes {
-                all.item(id::boxed(&item.key), item, vec![]);
+                all.item(id::boxed(&item.key), item, item_said(item), vec![]);
             }
-            for (line, id) in body.lines.iter().zip(id::lines(&body.lines)) {
-                all.line(id, &line.from, &line.to);
-            }
+            all.lines(&body.lines, id::line_bases(&body.lines));
             if let Some(cycle) = &body.cycle {
-                all.line(id::cycle(cycle), &cycle.from, &cycle.to);
+                let id = id::cycle(cycle);
+                all.line(id.clone(), id, cycle);
             }
         }
         Body::Nested(body) => {
             let mut outside: Option<String> = None;
             for level in &body.levels {
-                all.item(id::level(&level.key), level, outside.into_iter().collect());
+                all.item(
+                    id::level(&level.key),
+                    level,
+                    item_said(level),
+                    outside.into_iter().collect(),
+                );
                 outside = Some(id::level(&level.key));
             }
         }
         Body::Treemap(body) => {
-            all.shape(id::MEASURE.to_string(), vec![]);
+            all.shape(id::MEASURE.to_string(), None, format!("{:?}", body.measure), vec![]);
             for part in &body.parts {
-                all.item(id::part(&part.item.key), &part.item, vec![]);
+                let said = format!("{}|{}|{:?}", item_said(&part.item), part.value, part.short);
+                all.item(id::part(&part.item.key), &part.item, said, vec![]);
             }
-            all.shape(id::SOURCE.to_string(), vec![]);
+            all.shape(id::SOURCE.to_string(), None, format!("{:?}", body.source), vec![]);
         }
     }
     all.finish()
@@ -135,7 +201,12 @@ pub fn elements(diagram: &Diagram) -> Vec<Named> {
 /// A tree's items, each with its parent, depth first.
 fn items(branch: &Branch, parent: Option<&str>, all: &mut Elements) {
     let id = id::item(&branch.item.key);
-    all.item(id.clone(), &branch.item, parent.map(String::from).into_iter().collect());
+    all.item(
+        id.clone(),
+        &branch.item,
+        item_said(&branch.item),
+        parent.map(String::from).into_iter().collect(),
+    );
     for child in &branch.children {
         items(child, Some(&id), all);
     }
@@ -146,23 +217,28 @@ fn items(branch: &Branch, parent: Option<&str>, all: &mut Elements) {
 fn walk(
     messages: &[Message],
     within: Option<&str>,
-    ids: &mut impl Iterator<Item = String>,
+    ids: &mut impl Iterator<Item = (String, String)>,
     fragments: &[(&Fragment, String)],
     all: &mut Elements,
 ) {
     let holder = || within.map(String::from).into_iter().collect::<Vec<_>>();
     for message in messages {
         match message {
-            Message::Arrow(_) => {
-                let id = ids.next().expect("an id for every message");
-                all.shape(id, holder());
+            Message::Arrow(arrow) => {
+                let (id, base) = ids.next().expect("an id for every message");
+                // Its ends and its label name it; its place in time is
+                // where it stands.
+                let said = format!("{:?}|{}|{}", arrow.kind, arrow.link, arrow.focal);
+                all.shape(id, Some(base), said, holder());
             }
             Message::Fragment(fragment) => {
                 let (_, id) = fragments
                     .iter()
                     .find(|(f, _)| std::ptr::eq(*f, fragment))
                     .expect("an id for every fragment");
-                all.shape(id.clone(), holder());
+                let guards: Vec<&str> = fragment.cases.iter().map(|case| case.guard.as_str()).collect();
+                let said = format!("{:?}|{guards:?}", fragment.kind);
+                all.shape(id.clone(), None, said, holder());
                 for case in &fragment.cases {
                     walk(&case.messages, Some(id), ids, fragments, all);
                 }
@@ -174,50 +250,77 @@ fn walk(
 /// The elements as they are found, before the subjects are given.
 #[derive(Default)]
 struct Elements {
-    named: Vec<Named>,
+    entries: Vec<Entry>,
 }
 
 impl Elements {
-    fn item(&mut self, id: String, item: &Item, within: Vec<String>) {
-        self.named.push(Named {
-            id,
-            subject: Subject::Element(item.key.clone()),
-            within,
+    fn item(&mut self, id: String, item: &Item, said: String, within: Vec<String>) {
+        let subject = Subject::Element(item.key.clone());
+        self.entries.push(Entry {
+            base: id.clone(),
+            named: Named {
+                id,
+                subject: subject.clone(),
+                within,
+            },
+            said,
+            keyed: Some(subject),
         });
     }
 
-    fn line(&mut self, id: String, from: &str, to: &str) {
-        self.named.push(Named {
-            id,
-            subject: Subject::line(from, to),
-            within: Vec::new(),
+    fn lines(&mut self, lines: &[Line], bases: Vec<String>) {
+        for ((line, id), base) in lines.iter().zip(id::lines(lines)).zip(bases) {
+            self.line(id, base, line);
+        }
+    }
+
+    fn line(&mut self, id: String, base: String, line: &Line) {
+        let subject = Subject::line(&line.from, &line.to);
+        self.entries.push(Entry {
+            named: Named {
+                id,
+                subject: subject.clone(),
+                within: Vec::new(),
+            },
+            base,
+            said: line_said(line),
+            keyed: Some(subject),
         });
     }
 
-    fn shape(&mut self, id: String, within: Vec<String>) {
-        self.named.push(Named {
-            subject: Subject::Shape(id.clone()),
-            id,
-            within,
+    fn shape(&mut self, id: String, base: Option<String>, said: String, within: Vec<String>) {
+        self.entries.push(Entry {
+            base: base.unwrap_or_else(|| id.clone()),
+            named: Named {
+                subject: Subject::Shape(id.clone()),
+                id,
+                within,
+            },
+            said,
+            keyed: None,
         });
     }
 
     /// A subject two elements share names neither: each is named by its id.
-    fn finish(mut self) -> Vec<Named> {
-        let shared: Vec<Subject> = self
-            .named
-            .iter()
-            .filter(|named| !matches!(named.subject, Subject::Shape(_)))
-            .filter(|named| self.named.iter().filter(|other| other.subject == named.subject).count() > 1)
-            .map(|named| named.subject.clone())
-            .collect();
-        for named in &mut self.named {
-            if shared.contains(&named.subject) {
-                named.subject = Subject::Shape(named.id.clone());
+    fn finish(mut self) -> Vec<Entry> {
+        let shared = shared(self.entries.iter().map(|entry| &entry.named));
+        for entry in &mut self.entries {
+            if shared.contains(&entry.named.subject) {
+                entry.named.subject = Subject::Shape(entry.named.id.clone());
             }
         }
-        self.named
+        self.entries
     }
+}
+
+/// The subjects other than ids that name more than one of `named`.
+pub(crate) fn shared<'n>(named: impl Iterator<Item = &'n Named> + Clone) -> Vec<Subject> {
+    named
+        .clone()
+        .filter(|one| !matches!(one.subject, Subject::Shape(_)))
+        .filter(|one| named.clone().filter(|other| other.subject == one.subject).count() > 1)
+        .map(|one| one.subject.clone())
+        .collect()
 }
 
 #[cfg(test)]

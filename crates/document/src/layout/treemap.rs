@@ -90,6 +90,7 @@ pub fn layout(body: &Treemap, canvas: &mut Canvas) {
         canvas.derived(
             format!("caption:{index}"),
             owner,
+            Part::Caption,
             last,
             Shape::Text(TextShape {
                 at: Point::new(0, y),

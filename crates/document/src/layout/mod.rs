@@ -64,9 +64,9 @@ impl Canvas {
     }
 
     /// Places a shape only the layout makes, drawn for `owner`, the id of
-    /// an element the file names, or for none.
-    pub fn derived(&mut self, id: impl Into<String>, owner: Option<String>, step: u32, shape: Shape) {
-        self.place(id.into(), Origin::Derived { owner }, step, shape);
+    /// an element the file names, or for none, as its `part`.
+    pub fn derived(&mut self, id: impl Into<String>, owner: Option<String>, part: Part, step: u32, shape: Shape) {
+        self.place(id.into(), Origin::Derived { owner, part }, step, shape);
     }
 
     fn place(&mut self, id: String, origin: Origin, step: u32, shape: Shape) {

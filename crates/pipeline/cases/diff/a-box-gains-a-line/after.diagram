@@ -1,0 +1,17 @@
+// diff: added=2 removed=0 changed=0
+diagram dependency version=1 {
+  title "How the site crates depend on one another"
+  desc "The site and render both depend on fonts, and format now does too."
+  note "A line points from a crate to a crate it depends on."
+
+  box site sub="crates/site"
+  box render sub="crates/render"
+  box format sub="crates/format"
+  box fonts sub="crates/fonts"
+
+  line site render
+  line render format
+  line site fonts
+  line render fonts
+  line format fonts
+}

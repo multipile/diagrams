@@ -8,4 +8,4 @@ title = "lays out and paints the diagram it reads"
 [[edges]]
 type = "relies-on"
 target = "@change"
-title = "lays out each element under the id it gives, and draws the change its report tells, element by element, and marks each element with the status its report gives"
+title = "lays out each element under the id it gives, and draws a marked diagram, each element with the status it gives"

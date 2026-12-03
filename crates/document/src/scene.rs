@@ -105,7 +105,33 @@ pub enum Origin {
     /// machine starts from. `owner` is the id of the element the file names
     /// that it is drawn for, an actor or the start state, or none when it
     /// is drawn for no one element, such as a treemap's legend.
-    Derived { owner: Option<String> },
+    Derived { owner: Option<String>, part: Part },
+}
+
+/// What an element only the layout makes is of the element it is drawn
+/// for: of two versions, the element drawn as the same part of the same
+/// element is the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// An actor's lifeline.
+    Lifeline,
+    /// The bar on a lifeline from a call to its reply, of the call.
+    Activation,
+    /// The line between an alt's two cases.
+    Divider,
+    /// The guard of an alt's second case.
+    Guard,
+    /// The dot a state machine starts from, of the start state.
+    Start,
+    /// The line from that dot into the start state.
+    StartLine,
+    /// The ringed dot a state ends in.
+    End,
+    /// The line from a state into its ringed dot.
+    EndLine,
+    /// A line under a treemap: its measure, its source, or the legend,
+    /// which is drawn for no one part.
+    Caption,
 }
 
 impl Origin {
@@ -113,7 +139,7 @@ impl Origin {
     pub fn owner(&self) -> Option<&str> {
         match self {
             Origin::Named => None,
-            Origin::Derived { owner } => owner.as_deref(),
+            Origin::Derived { owner, .. } => owner.as_deref(),
         }
     }
 }

@@ -87,7 +87,13 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
             Point::new(rect.cx(), rect.y - DOT)
         };
         let owner = Some(id::state(&start.item.key));
-        canvas.derived("start", owner.clone(), 0, Shape::Dot(DotShape { center, ring: false }));
+        canvas.derived(
+            "start",
+            owner.clone(),
+            Part::Start,
+            0,
+            Shape::Dot(DotShape { center, ring: false }),
+        );
         let from = if right {
             Point::new(center.x + 6, center.y)
         } else {
@@ -96,6 +102,7 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
         canvas.derived(
             "line:start",
             owner,
+            Part::StartLine,
             0,
             Shape::Line(line_shape(
                 vec![from, into.point(&rect, 0)],
@@ -201,12 +208,14 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
             canvas.derived(
                 format!("line:end:{}", state.item.key),
                 owner.clone(),
+                Part::EndLine,
                 step + 1,
                 Shape::Line(line_shape(vec![from, to], Head::Arrow, false, Tone::Muted, None)),
             );
             canvas.derived(
                 format!("end:{}", state.item.key),
                 owner,
+                Part::End,
                 step + 1,
                 Shape::Dot(DotShape { center, ring: true }),
             );

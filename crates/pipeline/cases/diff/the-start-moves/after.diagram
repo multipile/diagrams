@@ -1,0 +1,18 @@
+// diff: added=0 removed=0 changed=2
+diagram state version=1 {
+  title "A job in a queue"
+  desc "A job waits, runs, and is done or failed; any job can be cancelled."
+  flow right
+
+  state waiting "Waiting"
+  state running "Running" start=#true
+  state done "Done" end=#true
+  state failed "Failed" end=#true
+  state cancelled "Cancelled" end=#true
+
+  transition waiting running on="start"
+  transition running done on="finish"
+  transition running failed on="crash"
+  transition running waiting on="retry"
+  any cancelled on="cancel"
+}

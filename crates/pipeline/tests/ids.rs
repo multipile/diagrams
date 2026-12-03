@@ -8,10 +8,29 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common::*;
-use diagram_document::diff;
-use diagram_document::scene::{Origin, Scene};
+use diagram_document::scene::{Origin, Scene, Shape};
 use diagram_pipeline::change::{self, id};
 use diagram_pipeline::format::Body;
+
+/// What the drawing names a shape by: the key of the element it draws, or
+/// the two ends of the line.
+fn subject(shape: &Shape) -> Option<change::Subject> {
+    match shape {
+        Shape::Box(shape) => shape.key.clone().map(change::Subject::Element),
+        Shape::Region(shape) => shape.key.clone().map(change::Subject::Element),
+        Shape::Line(shape) => shape.ends.clone().map(|(from, to)| change::Subject::Line { from, to }),
+        _ => None,
+    }
+}
+
+/// How many elements of `scene` the drawing names by `subject`.
+fn count(scene: &Scene, subject: &change::Subject) -> usize {
+    scene
+        .elements
+        .iter()
+        .filter(|element| self::subject(&element.shape).as_ref() == Some(subject))
+        .count()
+}
 
 fn diagram(source: &str) -> diagram_pipeline::Diagram {
     diagram_pipeline::read(source).unwrap().diagram
@@ -92,8 +111,8 @@ fn the_layout_gives_every_element_the_file_names_the_id_change_gives_it() {
             let Some(named) = named.iter().find(|named| named.id == element.id) else {
                 continue;
             };
-            let subject = match diff::subject(&element.shape) {
-                Some(subject) if diff::count(&scene, &subject) <= 1 => subject,
+            let subject = match subject(&element.shape) {
+                Some(subject) if count(&scene, &subject) <= 1 => subject,
                 _ => change::Subject::Shape(element.id.clone()),
             };
             assert_eq!(named.subject, subject, "{}: {}", case.name, element.id);

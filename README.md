@@ -25,12 +25,14 @@ diagram dependency version=1 {
 ```
 .diagram ─ format ─▶ diagram ─ document ─▶ document ─┬─ html   ─▶ a page, or an element to embed
                                                      └─ render ─▶ takumi's nodes ─▶ PNG, WebP, GIF, APNG
+
+two diagrams ─ change ─▶ a marked diagram ─ document ─▶ the document of the change
 ```
 
 | Step | Crate | What it does |
 | --- | --- | --- |
 | Read | [`diagram-format`](crates/format) | Reads a `.diagram` file into a diagram, by the version of the format it says, and holds it to the rules every diagram and its type are held to. A file that breaks one is refused with every finding, each at its line and column, with what fixes it. It keeps the file's metadata as written, and never reads it. |
-| — | [`diagram-change`](crates/change) | Says how a change to a diagram is told: a report of what was added, removed and changed, each element named by its key, each line by the keys of its two ends, and anything else by its id, which it gives every element a file names, the same in every version but for the few named only by their place. It is no step: it is the report a change is told by, which `diagram-document` draws and re-exports. |
+| Compare | [`diagram-change`](crates/change) | Decides what changed between two versions of a diagram from what each file says, before anything is laid out, and tells it as a report of what was added, removed and changed: each element named by its key, each line by the keys of its two ends, and anything else by its id, which it gives every element a file names, the same in every version but for the few named only by their place. A marked diagram, a diagram with how each element changed, is what `diagram-document` draws. |
 | Document | [`diagram-document`](crates/document) | Lays the diagram out by its type's rules, and paints it into its complete document: every node placed and styled down to its colours, borders and fonts, lines drawn as boxes, and every animation (a reveal, or the diff of two versions) a track of keyframes. It hints where the file's own choice draws worse than another would. |
 | Page | [`diagram-html`](crates/html) | Writes the document as HTML that loads and runs nothing: a whole page, or one element to embed. Each node is a `<div>` with its style inline, and each track CSS keyframes. |
 | Picture | [`diagram-render`](crates/render) | Builds the document as takumi's nodes, property by property, and renders it to PNG or WebP, or frame by frame to an animated GIF, WebP or APNG. Takumi parses no HTML, SVG or CSS. |
@@ -120,7 +122,7 @@ my.diagram: architecture, read
 nix run github:multipile/diagrams -- render my.diagram -o my.png --changed 'storage,cli->storage'
 ```
 
-`diff --changed <keys>` takes the same list, and adds those to what is drawn differently.
+`diff --changed <keys>` takes the same list, and adds those to what the two files say changed.
 
 ### From Rust
 
@@ -148,7 +150,7 @@ Two versions are compared, and the comparison drawn, in two steps, so that the h
 ```rust
 use diagram_document::Subject;
 
-// What is drawn differently, as plain data: `added`, `removed` and `changed`.
+// What the two files say differently, as plain data: `added`, `removed` and `changed`.
 let mut report = diagram_document::compare(&before, &after)?;
 // The host's own decision: this box is drawn the same, and stands for something else.
 report.change(Subject::element("storage"));
@@ -157,7 +159,25 @@ report.change(Subject::line("cli", "storage"));
 let document = diagram_document::diff_document(&before, &after, &report, false)?;
 ```
 
-A report names an element by its key (`Subject::Element`), a line by the keys of its two ends (`Subject::Line`), and anything a file names by no key, such as a lane or a message, by the id its layout gives it (`Subject::Shape`). The drawing decides nothing: an element the report does not list is drawn as unchanged, though the two versions draw it differently, and one it lists as changed is marked, though they draw it the same.
+A report names an element by its key (`Subject::Element`), a line by the keys of its two ends (`Subject::Line`), and anything a file names by no key, such as a lane or a message, by the id `diagram-change` gives it (`Subject::Shape`). Added and changed name elements of the second version, and removed the first's. The drawing decides nothing: an element the report does not list is drawn as unchanged, though the two versions draw it differently, and one it lists as changed is marked, though they draw it the same. An element only the layout makes, such as an actor's lifeline or the dot a state machine starts from, is marked as the element it is drawn for is, and counted and listed with it.
+
+### What counts as a change
+
+`compare` decides from the two files, before anything is laid out. An element is added when only the second version names it, removed when only the first does, and changed when anything the file says of it differs, but for where it stands (a tier, a rank, a lane, a row, a column, or its place in an order) and its metadata. What the layout makes of a file is no part of it: a box drawn with how many depend on it, or as a store because it depends on nothing, a part's share and its short name, a lane's badge on its tasks, a column's number, a label in capitals, a line's colour from the focus of its ends. [`diagram-change`](crates/change/src/compare.rs) lists, for each type, what is compared and what is where an element stands.
+
+A few elements are named by their place: a zone by its tier, a fragment by its place among the fragments, a nested level by its depth. Inserting one before another marks the later ones changed, and the last added. Elements that repeat an id, such as one message sent twice, are lined up in the order written before any is marked, so that the one inserted is the one marked.
+
+So, by the rule:
+
+- A box is not marked when lines are added into or out of it, though it is drawn with how many depend on it, or no longer as a store.
+- A part of a treemap is not marked when another part's value moves its share, its short name or the legend.
+- A lane's badge marks the lane, not its tasks; a column inserted marks only itself, not the columns numbered on after it; a task's focus marks the task, not its lines.
+- A label written in other capitals, a focal line now a link, and a box now written `as=store` though it was drawn as one, are marked: the file says something else, though the drawing is the same.
+- Whether a state starts or ends is said of the state, so moving the start marks both states.
+- What only the layout makes is marked as the element it is drawn for: a lifeline as its actor, an activation bar as the call that opens it, an alt's divider and second guard as the fragment, a start or end dot and its line as its state, a treemap's caption as its measure or source. It is counted and listed with that element, and paired with the same part of it between the two versions.
+- What the file says of the whole diagram, its title, description, note and flow, is no element's, and is never marked.
+
+Each is held by a pair in [`cases/diff/`](crates/pipeline/cases/diff).
 
 `diagram_document::changed_document(&read.diagram, &report)` draws one diagram with what a report says marked, for a diagram whose file did not change though what it shows did.
 

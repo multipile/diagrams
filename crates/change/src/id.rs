@@ -118,12 +118,17 @@ pub fn tree_line(parent: &str, child: &str) -> String {
 /// The ids of `lines`, in the order written: the `line`s of an
 /// architecture, a swimlane or a dependency diagram.
 pub fn lines(lines: &[Line]) -> Vec<String> {
+    numbered(line_bases(lines))
+}
+
+/// The id each of `lines` has before it is numbered.
+pub(crate) fn line_bases(lines: &[Line]) -> Vec<String> {
     between(lines.iter().map(|line| (&line.from, &line.to)))
 }
 
-/// `line:<from>-><to>` for each pair of ends, numbered.
+/// `line:<from>-><to>` for each pair of ends, not yet numbered.
 fn between<'k>(ends: impl Iterator<Item = (&'k String, &'k String)>) -> Vec<String> {
-    numbered(ends.map(|(from, to)| format!("line:{from}->{to}")))
+    ends.map(|(from, to)| format!("line:{from}->{to}")).collect()
 }
 
 /// The id of a dependency diagram's cycle.
@@ -133,27 +138,40 @@ pub fn cycle(cycle: &Line) -> String {
 
 /// The ids of a process's lines, in the order written.
 pub fn handoffs(process: &diagram_format::Process) -> Vec<String> {
+    numbered(handoff_bases(process))
+}
+
+/// The id each of a process's lines has before it is numbered.
+pub(crate) fn handoff_bases(process: &diagram_format::Process) -> Vec<String> {
     between(process.lines.iter().map(|line| (&line.from, &line.to)))
 }
 
 /// The ids of a state machine's transitions, in the order written.
 pub fn transitions(machine: &diagram_format::StateMachine) -> Vec<String> {
-    numbered(
-        machine
-            .transitions
-            .iter()
-            .map(|t| format!("transition:{}->{}:{}", t.from, t.to, t.on)),
-    )
+    numbered(transition_bases(machine))
+}
+
+/// The id each transition has before it is numbered.
+pub(crate) fn transition_bases(machine: &diagram_format::StateMachine) -> Vec<String> {
+    machine
+        .transitions
+        .iter()
+        .map(|t| format!("transition:{}->{}:{}", t.from, t.to, t.on))
+        .collect()
 }
 
 /// The ids of a sequence's messages in time order, the messages of a
 /// fragment where it is written.
 pub fn messages(sequence: &Sequence) -> Vec<String> {
-    numbered(
-        arrows(&sequence.messages)
-            .iter()
-            .map(|arrow| format!("message:{}->{}:{}", arrow.from, arrow.to, arrow.label)),
-    )
+    numbered(message_bases(sequence))
+}
+
+/// The id each message has before it is numbered, in time order.
+pub(crate) fn message_bases(sequence: &Sequence) -> Vec<String> {
+    arrows(&sequence.messages)
+        .iter()
+        .map(|arrow| format!("message:{}->{}:{}", arrow.from, arrow.to, arrow.label))
+        .collect()
 }
 
 /// A sequence's fragments with their ids, in the order they end, which is

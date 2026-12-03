@@ -147,8 +147,12 @@ fn a_diff_animation_starts_on_the_first_version_and_ends_on_the_second() {
         let last = Picture::png(
             &diagram_pipeline::diff_at(&renderer, &case.before, &case.after, StillFormat::Png, 99_999, &[]).unwrap(),
         );
-        // A pair that differs in nothing drawn shows nothing happening.
-        if case.after.starts_with("// diff: added=0 removed=0 changed=0\n") {
+        // A pair whose two versions are drawn the same, and marked with
+        // nothing, shows nothing happening. A pair that marks nothing may
+        // still move: a step drawn in another lane is no change.
+        let after = Picture::png(&diagram_pipeline::still(&renderer, &case.after, StillFormat::Png).unwrap());
+        let unmarked = case.after.starts_with("// diff: added=0 removed=0 changed=0\n");
+        if unmarked && before.rgba == after.rgba {
             assert_eq!(first.rgba, last.rgba, "{}: nothing drawn changed", case.name);
         } else {
             assert_ne!(first.rgba, last.rgba, "{}: the animation changes nothing", case.name);
@@ -367,7 +371,7 @@ fn a_diff_marks_what_its_caller_adds_to_the_report() {
     let png = renderer.still(&document, StillFormat::Png, None).unwrap();
     keep("only-the-metadata-changes-storage-marked", "png", &png);
 
-    // Beside what is drawn differently, and never what one version lacks.
+    // Beside what the files say differently, and never what one version lacks.
     let case = diff_cases().into_iter().find(|c| c.name == "a-crate-is-added").unwrap();
     let plain = diagram_pipeline::compared_document(&case.before, &case.after, false, &[]).unwrap();
     let plain = plain.changes.unwrap();
@@ -551,4 +555,201 @@ fn a_still_diff_puts_each_lines_badge_clear_of_every_other_line() {
             }
         }
     }
+}
+
+/// The ids of the elements a still diff of the pair `name` marks, each with
+/// its mark.
+fn marked_ids(name: &str) -> Vec<(String, String)> {
+    let case = diff_cases().into_iter().find(|c| c.name == name).unwrap();
+    let report = diagram_pipeline::compare(&case.before, &case.after).unwrap();
+    let document = diagram_pipeline::diff_document(&case.before, &case.after, &report, false).unwrap();
+    let mut marked = Vec::new();
+    for node in document.walk() {
+        let Some(id) = node.id.as_deref() else { continue };
+        if id.starts_with("ledger:") || id.starts_with("badge:") {
+            continue;
+        }
+        for child in node.children() {
+            if let Some(mark) = child.id.as_deref().and_then(|id| id.strip_prefix("badge:")) {
+                marked.push((id.to_string(), mark.to_string()));
+            }
+        }
+    }
+    marked.sort();
+    marked
+}
+
+#[test]
+fn a_change_is_marked_on_what_the_file_says_changed() {
+    let expect: &[(&str, &[(&str, &str)])] = &[
+        // A box nobody touched gains a line into it, and drawn with how
+        // many depend on it; another gains its first line out, and is no
+        // longer drawn as a store. Only the lines are marked.
+        (
+            "a-box-gains-a-line",
+            &[("line:format->fonts", "added"), ("line:render->fonts", "added")],
+        ),
+        // The file now says the box is a store, as it was drawn.
+        ("a-store-is-written", &[("box:cache", "changed")]),
+        // A label written in other capitals, and a focal line now a link,
+        // are drawn the same, but the file says something else.
+        (
+            "a-label-changes-case",
+            &[("line:api->db", "changed"), ("line:web->api", "changed")],
+        ),
+        // The repeat inserted is the one marked, and the bar its call opens.
+        (
+            "a-repeated-message-is-inserted",
+            &[
+                ("activation:server:0", "added"),
+                ("message:client->server:ask", "added"),
+                ("message:server->client:ok", "added"),
+            ],
+        ),
+        // The bars after the call inserted are numbered on, and not marked.
+        (
+            "a-call-is-inserted",
+            &[
+                ("activation:server:0", "added"),
+                ("message:client->server:sign in", "added"),
+                ("message:server->client:token", "added"),
+            ],
+        ),
+        // What only the layout makes carries the mark of what it is drawn
+        // for.
+        (
+            "an-actor-is-renamed",
+            &[("actor:client", "changed"), ("lifeline:client", "changed")],
+        ),
+        (
+            "an-alt-guard-changes",
+            &[
+                ("fragment:0", "changed"),
+                ("fragment:0:else", "changed"),
+                ("fragment:0:guard", "changed"),
+            ],
+        ),
+        (
+            "the-start-moves",
+            &[
+                ("line:start", "changed"),
+                ("start", "changed"),
+                ("state:running", "changed"),
+                ("state:waiting", "changed"),
+            ],
+        ),
+        // The note of `any` names the state renamed, and is not marked.
+        (
+            "the-target-of-any-is-renamed",
+            &[
+                ("end:cancelled", "changed"),
+                ("line:end:cancelled", "changed"),
+                ("state:cancelled", "changed"),
+            ],
+        ),
+        // The measure is drawn only as its caption.
+        ("a-measure-changes", &[("caption:0", "changed")]),
+        // The other parts' shares, short names and the legend are the
+        // layout's.
+        ("a-part-grows", &[("part:pile", "changed")]),
+        // A lane's badge is drawn on its tasks, which are not marked.
+        ("a-lane-badge-changes", &[("lane:data", "changed")]),
+        // The later columns are numbered on, and not marked.
+        ("a-column-is-inserted", &[("column:plan", "added")]),
+        // A focal task's lines are drawn in the accent, and not marked.
+        ("a-task-becomes-focal", &[("task:publish", "changed")]),
+        // Where an element stands is no change.
+        ("a-step-changes-lane", &[]),
+        ("the-main-path-moves", &[]),
+        // A zone is named by the place of its tier: still, its old id is
+        // only listed, and its new one added.
+        (
+            "a-tier-is-inserted-before-a-zone",
+            &[
+                ("box:gate", "added"),
+                ("line:gate->api", "added"),
+                ("line:web->gate", "added"),
+                ("zone:2", "added"),
+            ],
+        ),
+    ];
+    for (name, marks) in expect {
+        let marks: Vec<(String, String)> = marks
+            .iter()
+            .map(|(id, mark)| (id.to_string(), mark.to_string()))
+            .collect();
+        assert_eq!(marked_ids(name), marks, "{name}");
+    }
+}
+
+#[test]
+fn a_removed_repeat_is_drawn_under_its_own_id() {
+    // Of two lines between the same boxes, the first is removed: the one
+    // left is `line:a->b` in the second version, as the removed one was in
+    // the first.
+    let lines = |lines: &str| {
+        format!(
+            "diagram architecture version=1 {{\n  title \"t\"\n  desc \"d\"\n  flow down\n  box a\n  box b\n  tier a\n  tier b\n{lines}}}"
+        )
+    };
+    let before = lines("  line a b label=\"read\"\n  line a b label=\"write\"\n");
+    let after = lines("  line a b label=\"write\"\n");
+    let report = diagram_pipeline::compare(&before, &after).unwrap();
+    assert_eq!(report.removed, vec![Subject::shape("line:a->b")]);
+    assert!(report.added.is_empty() && report.changed.is_empty(), "{report:?}");
+    for animated in [false, true] {
+        let document = diagram_pipeline::diff_document(&before, &after, &report, animated).unwrap();
+        assert_eq!(document.changes.unwrap().removed, 1);
+        // Every element is a node of its own; a badge is a part of one.
+        let ids: Vec<&str> = document.nodes.iter().filter_map(|node| node.id.as_deref()).collect();
+        let unique: std::collections::BTreeSet<&str> = ids.iter().copied().collect();
+        assert_eq!(unique.len(), ids.len(), "two nodes share an id: {ids:?}");
+        if animated {
+            assert!(ids.contains(&"line:a->b@before"), "{ids:?}");
+        }
+    }
+}
+
+#[test]
+fn what_only_the_layout_makes_moves_with_what_it_is_drawn_for() {
+    use diagram_document::diff::Role;
+    // A call inserted first numbers every bar after it on: each bar is
+    // still its own call's, and slides with it.
+    let case = diff_cases()
+        .into_iter()
+        .find(|c| c.name == "a-call-is-inserted")
+        .unwrap();
+    let (before, after) = (
+        diagram_pipeline::read(&case.before).unwrap().diagram,
+        diagram_pipeline::read(&case.after).unwrap().diagram,
+    );
+    let marked = diagram_pipeline::change::Marked::compare(before.clone(), after.clone()).unwrap();
+    let diff = diagram_document::diff::diff(
+        &diagram_document::layout(&before),
+        &diagram_document::layout(&after),
+        &marked,
+    );
+    let role = |id: &str| {
+        diff.elements
+            .iter()
+            .filter(|item| item.element.id == id && item.role != Role::Old)
+            .map(|item| item.role)
+            .collect::<Vec<_>>()
+    };
+    // The bar of the call inserted appears; the others were there.
+    assert_eq!(role("activation:server:0"), vec![Role::Added]);
+    assert!(
+        !matches!(role("activation:server:1")[..], [Role::Added]),
+        "{:?}",
+        role("activation:server:1")
+    );
+    assert!(
+        !matches!(role("activation:storage:2")[..], [Role::Added]),
+        "{:?}",
+        role("activation:storage:2")
+    );
+    assert!(
+        !diff.elements.iter().any(|item| item.role == Role::Removed),
+        "a bar of a call kept is removed"
+    );
 }

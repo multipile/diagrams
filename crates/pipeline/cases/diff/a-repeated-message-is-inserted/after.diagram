@@ -1,0 +1,14 @@
+// diff: added=2 removed=0 changed=0
+diagram sequence version=1 {
+  title "A client asks a server twice"
+  desc "The client asks first, greets the server, and asks again; each ask is answered."
+
+  actor client "client"
+  actor server "server"
+
+  call client server "ask"
+  reply server client "ok"
+  call client server "hello"
+  call client server "ask"
+  reply server client "ok"
+}

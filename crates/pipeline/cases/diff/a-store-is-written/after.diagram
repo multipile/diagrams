@@ -1,0 +1,13 @@
+// diff: added=0 removed=0 changed=1
+diagram dependency version=1 {
+  title "How the site crates depend on one another"
+  desc "The site depends on render, which keeps its pages in a cache."
+  note "A line points from a crate to a crate it depends on."
+
+  box site sub="crates/site"
+  box render sub="crates/render"
+  box cache sub="crates/cache" as=store
+
+  line site render
+  line render cache
+}

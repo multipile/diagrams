@@ -855,10 +855,12 @@ fn ledger(diff: &Diff) -> Vec<(Status, String)> {
         (Status::Removed, "REMOVED"),
         (Status::Changed, "CHANGED"),
     ] {
+        // Each element the file names once, whatever the layout draws for
+        // it.
         let names: Vec<String> = diff
-            .elements
-            .iter()
-            .filter(|item| item.role != Role::Old && item.status == status)
+            .named()
+            .into_iter()
+            .filter(|item| item.status == status)
             .map(|item| shown(&item.element))
             .collect();
         if !names.is_empty() {

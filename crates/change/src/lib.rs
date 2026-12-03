@@ -1,7 +1,10 @@
-//! How a change to a diagram is told: what was added, removed and changed
-//! between two versions, as a [`Report`] of [`Subject`]s, plain data its
-//! caller reads, and may change, and the [`Status`] a report gives an
-//! element.
+//! What changed between two versions of a diagram, decided from what each
+//! file says before anything is laid out ([`compare`], whose doc says what
+//! counts as a change), and how a change is told: what was added, removed
+//! and changed, as a [`Report`] of [`Subject`]s, plain data its caller
+//! reads, and may change, and the [`Status`] a report gives an element.
+//! A [`Marked`] diagram is a diagram with how each element changed, which
+//! `diagram-document` draws: a plain diagram is marked with nothing.
 //!
 //! A subject names an element the same way in every version of a diagram,
 //! and whoever reports it: an element by its key, a line by the keys of its
@@ -21,9 +24,11 @@
 //! assert!(report.names(&Subject::element("storage")));
 //! ```
 
+mod compare;
 pub mod id;
 mod named;
 
+pub use compare::{DiffError, Marked, compare};
 pub use named::{Named, elements};
 
 /// What a [`Report`] names: an element or a line of a diagram.
@@ -64,12 +69,14 @@ impl Subject {
 }
 
 /// What changed between two versions of a diagram, as its caller reports
-/// it: plain data, to read and to change. A comparison gives the report of
-/// what is drawn differently, and whatever draws a change draws what a
-/// report says.
+/// it: plain data, to read and to change. [`compare`] gives the report of
+/// what the files say differently, and whatever draws a change draws what
+/// a report says.
 ///
-/// A subject in more than one list is drawn as the first of added, removed
-/// and changed that names it. A subject neither version has is not drawn.
+/// Added and changed mark elements of the second version, and removed
+/// marks only what the first version alone has: an element both versions
+/// have is never drawn removed. A subject added and changed both name is
+/// drawn added. A subject neither version has is not drawn.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     pub added: Vec<Subject>,

@@ -3,4 +3,4 @@ version = "gitpile/1"
 [[edges]]
 type = "relies-on"
 target = "@format"
-title = "names every element of the diagram every reader reads into"
+title = "names every element of the diagram every reader reads into, and compares two versions of it by what each says"

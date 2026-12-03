@@ -20,7 +20,7 @@ options:
   --at <ms>       a picture of the animation at that moment, not of its end
   --changed <keys>   mark these elements changed, each by its key, and these lines,
                      each by the keys of its two ends: storage,cli->storage.
-                     With diff, they are added to what is drawn differently";
+                     With diff, they are added to what the files say changed";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -194,9 +194,9 @@ fn run(args: &[String]) -> Result<(), String> {
             let out = flags.out.as_deref().ok_or(USAGE)?;
             let (b, a) = (read(before)?, read(after)?);
             let fail = |error: diagram_pipeline::Error| fail(&format!("{before} → {after}"), error);
-            // The command is a caller like any other: it asks what is
-            // drawn differently, adds what it was told changed, and has
-            // that drawn.
+            // The command is a caller like any other: it asks what the
+            // two files say differently, adds what it was told changed,
+            // and has that drawn.
             let mut report = diagram_pipeline::compare(&b, &a).map_err(fail)?;
             for named in &flags.changed {
                 report.change(diagram_pipeline::subject(named));
