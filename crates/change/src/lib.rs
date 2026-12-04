@@ -34,7 +34,7 @@ mod compare;
 pub mod id;
 mod named;
 
-pub use compare::{DiffError, Marked, compare};
+pub use compare::{Change, DiffError, Marked, compare};
 pub use named::{ElementKind, Named, elements};
 
 /// What a [`Report`] names: an element or a line of a diagram.

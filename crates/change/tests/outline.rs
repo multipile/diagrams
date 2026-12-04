@@ -231,6 +231,21 @@ fn every_pair_is_written_with_what_its_header_says_changed() {
             }
         }
         assert_eq!(rows.len(), drawn.len() + gone.len(), "{name}");
+        // What a writer lists of the change: each subject marked once, by
+        // a name it can be read by, counted as the header counts.
+        let changes = marked.changes();
+        let count = |status: Status| changes.iter().filter(|change| change.status == status).count();
+        assert_eq!(
+            (count(Status::Added), count(Status::Removed), count(Status::Changed)),
+            (added, removed, changed),
+            "{name}"
+        );
+        assert!(changes.iter().all(|change| !change.name.is_empty()), "{name}");
+        // Nothing removed is left out of a drawing on its own, and nothing
+        // but what was removed ever is.
+        let removed_ids: std::collections::BTreeSet<String> = gone.iter().map(|named| named.id.clone()).collect();
+        assert!(marked.unshown(&Default::default()).is_empty(), "{name}");
+        assert_eq!(marked.unshown(&removed_ids), removed_ids, "{name}");
         written += 1;
     }
     assert!(written >= 20, "{written} pairs written");

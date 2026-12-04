@@ -76,7 +76,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use diagram_format::Diagram;
 
-use crate::named::{Entry, Named, entries};
+use crate::named::{ElementKind, Entry, Named, entries};
 use crate::{Report, Status, Subject};
 
 /// Why two diagrams cannot be compared.
@@ -164,19 +164,43 @@ pub struct Marked {
     /// The inverse of `first`: each element of the first version the
     /// drawn diagram has, by its first-version id, with its drawn id.
     drawn: BTreeMap<String, String>,
+    /// Every element the drawn diagram names, in the order written.
+    named: Vec<Named>,
+    /// Every element the first version names, in the order written: none
+    /// for a plain diagram.
+    named_before: Vec<Named>,
+}
+
+/// One subject marked, as [`Marked::changes`] gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// Its id: in the drawn diagram, or, for a subject removed, in the
+    /// first version.
+    pub id: String,
+    /// Whether it is the first version's alone: removed.
+    pub first: bool,
+    pub status: Status,
+    /// What a reader calls it, from what the file says of it: an item by
+    /// its name; what joins two by their names, then its label; the start
+    /// as `start → <state>`, an end as `<state> → end`; a fragment as its
+    /// kind and its guard, an else case as its fragment's kind and its own
+    /// guard; a treemap's measure and source by what they say.
+    pub name: String,
 }
 
 impl Marked {
     /// A diagram with nothing marked: no comparison.
     pub fn plain(diagram: Diagram) -> Marked {
         Marked {
-            diagram,
             before: None,
             report: Report::default(),
             statuses: BTreeMap::new(),
             removed: BTreeSet::new(),
             first: BTreeMap::new(),
             drawn: BTreeMap::new(),
+            named: entries(&diagram).into_iter().map(|entry| entry.named).collect(),
+            named_before: Vec::new(),
+            diagram,
         }
     }
 
@@ -218,9 +242,10 @@ impl Marked {
             };
             statuses.insert(entry.named.id.clone(), status);
         }
+        // Removed marks only what the first version alone has.
         let removed = old
             .iter()
-            .filter(|entry| names(&report.removed, entry))
+            .filter(|entry| names(&report.removed, entry) && !drawn_has(&drawn, &entry.named.id))
             .map(|entry| entry.named.id.clone())
             .collect();
         Ok(Marked {
@@ -231,6 +256,8 @@ impl Marked {
             removed,
             first,
             drawn,
+            named: new.into_iter().map(|entry| entry.named).collect(),
+            named_before: old.into_iter().map(|entry| entry.named).collect(),
         })
     }
 
@@ -293,6 +320,76 @@ impl Marked {
         self.drawn.get(id).map(String::as_str)
     }
 
+    /// The subject of the drawn diagram with `id`: every element it names,
+    /// with what it joins, what holds it and what it shows.
+    pub fn subject(&self, id: &str) -> Option<&Named> {
+        self.named.iter().find(|named| named.id == id)
+    }
+
+    /// The subject of the first version with `id`, of a comparison.
+    pub fn subject_before(&self, id: &str) -> Option<&Named> {
+        self.named_before.iter().find(|named| named.id == id)
+    }
+
+    /// Every subject marked, each once: those of the drawn diagram added
+    /// or changed, in the order the file writes them, then those of the
+    /// first version removed, in its order. A writer lists these, and
+    /// counts them.
+    pub fn changes(&self) -> Vec<Change> {
+        let drawn = self.named.iter().filter_map(|named| {
+            let status = self.status(&named.id);
+            (status != Status::Same).then(|| Change {
+                id: named.id.clone(),
+                first: false,
+                status,
+                name: name(named, &self.named),
+            })
+        });
+        let removed = self
+            .named_before
+            .iter()
+            .filter(|named| self.removed.contains(&named.id))
+            .map(|named| Change {
+                id: named.id.clone(),
+                first: true,
+                status: Status::Removed,
+                name: name(named, &self.named_before),
+            });
+        drawn.chain(removed).collect()
+    }
+
+    /// Of the subjects removed, by their first-version ids, those that
+    /// cannot be shown once those of `seeds` are not: the seeds, and each
+    /// removed subject that needs one that is not shown ([`Named::needs`]:
+    /// what it joins, what holds it, the reply that answers it), and each
+    /// reply whose call is not shown, until no more follow. A removed
+    /// transition is not shown without the removed state it leads to, an
+    /// end without its state, a message without its actor or its fragment.
+    /// What the drawn diagram has is shown, so it is never one of them.
+    pub fn unshown(&self, seeds: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut unshown: BTreeSet<String> = seeds.iter().filter(|id| self.removed.contains(*id)).cloned().collect();
+        loop {
+            let mut grew = false;
+            for named in &self.named_before {
+                if !self.removed.contains(&named.id) || unshown.contains(&named.id) {
+                    continue;
+                }
+                let answered = self
+                    .named_before
+                    .iter()
+                    .filter(|call| call.answer.as_deref() == Some(named.id.as_str()))
+                    .map(|call| call.id.as_str());
+                if named.needs().into_iter().chain(answered).any(|id| unshown.contains(id)) {
+                    unshown.insert(named.id.clone());
+                    grew = true;
+                }
+            }
+            if !grew {
+                return unshown;
+            }
+        }
+    }
+
     /// The elements of the first version the report says were removed, as
     /// [`elements`](crate::elements) gives them, in the first version's
     /// order. Each holder in `within` is named as the drawn diagram has it,
@@ -320,6 +417,45 @@ impl Marked {
                 named
             })
             .collect()
+    }
+}
+
+/// Whether the drawn diagram has the element of the first version with
+/// `id`.
+fn drawn_has(drawn: &BTreeMap<String, String>, id: &str) -> bool {
+    drawn.contains_key(id)
+}
+
+/// What a reader calls `named`, an element of `all`, from what the file
+/// says of it ([`Change::name`]).
+fn name(named: &Named, all: &[Named]) -> String {
+    let called = |id: &str| -> String {
+        all.iter()
+            .find(|other| other.id == id)
+            .and_then(|other| other.label.first().cloned())
+            .unwrap_or_else(|| id.to_string())
+    };
+    let label = |n: usize| named.label.get(n).cloned().unwrap_or_default();
+    match (named.kind, &named.ends) {
+        (ElementKind::Start, Some((_, to))) => format!("start → {}", called(to)),
+        (ElementKind::End, Some((from, _))) => format!("{} → end", called(from)),
+        (ElementKind::Any, Some((_, to))) => format!("any state → {}: {}", called(to), label(0)),
+        (ElementKind::Fragment, _) => format!("{} [{}]", label(0), label(1)),
+        (ElementKind::Else, _) => {
+            let kind = named
+                .within
+                .first()
+                .map(|fragment| called(fragment))
+                .unwrap_or_default();
+            format!("{kind} [{}]", label(0))
+        }
+        (ElementKind::Measure, _) => format!("measure: {}", label(0)),
+        (ElementKind::Source, _) => format!("source: {}", label(0)),
+        (_, Some((from, to))) => match named.label.first() {
+            Some(said) => format!("{} → {}: {said}", called(from), called(to)),
+            None => format!("{} → {}", called(from), called(to)),
+        },
+        _ => named.label.first().cloned().unwrap_or_else(|| named.id.clone()),
     }
 }
 
@@ -917,5 +1053,75 @@ mod tests {
         // A plain diagram marks nothing.
         let plain = Marked::plain(read("state", &states(" start=#true", "")));
         assert_eq!(plain.status("start"), Status::Same);
+    }
+
+    #[test]
+    fn each_change_is_named_by_what_the_file_says() {
+        let before = "  flow right\n  state wait \"Waiting\" start=#true\n  state run \"Running\"\n  state failed \"Failed\" end=#true\n  transition wait run on=\"start\"\n  transition run failed on=\"crash\" guard=\"oom\"\n  any wait on=\"reset\"";
+        let after = "  flow right\n  state wait \"Waiting\"\n  state run \"Running\" start=#true\n  transition wait run on=\"start\"\n  any run on=\"reset\"";
+        let marked = compared_marked("state", before, after);
+        let names: Vec<(Status, String)> = marked
+            .changes()
+            .into_iter()
+            .map(|change| (change.status, change.name))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                (Status::Changed, "start → Running".to_string()),
+                (Status::Changed, "any state → Running: reset".to_string()),
+                (Status::Removed, "Failed".to_string()),
+                (Status::Removed, "Failed → end".to_string()),
+                (Status::Removed, "Running → Failed: crash [oom]".to_string()),
+            ]
+        );
+        let alt = |second: &str| {
+            format!(
+                "  actor a\n  actor b\n  alt {{\n    case \"hit\" {{\n      call a b \"x\"\n    }}\n    case \"{second}\" {{\n      call a b \"y\"\n    }}\n  }}"
+            )
+        };
+        let guard = compared_marked("sequence", &alt("miss"), &alt("else"));
+        let names: Vec<String> = guard.changes().into_iter().map(|change| change.name).collect();
+        assert_eq!(names, vec!["alt [else]"]);
+    }
+
+    #[test]
+    fn a_removed_subject_is_not_shown_without_what_it_needs() {
+        let before = "  flow right\n  state wait start=#true\n  state run\n  state failed end=#true\n  state done end=#true\n  transition wait run on=\"start\"\n  transition run failed on=\"crash\"\n  transition run done on=\"finish\"";
+        let after = "  flow right\n  state wait start=#true\n  state run\n  state done end=#true\n  transition wait run on=\"start\"\n  transition run done on=\"finish\"";
+        let marked = compared_marked("state", before, after);
+        let seeds = ["state:failed".to_string()].into();
+        let unshown: Vec<String> = marked.unshown(&seeds).into_iter().collect();
+        assert_eq!(
+            unshown,
+            vec!["end:failed", "state:failed", "transition:run->failed:crash"]
+        );
+        // What the drawn diagram has is never left out.
+        assert!(marked.unshown(&["state:run".to_string()].into()).is_empty());
+
+        // A call and the reply that answers it go together, either way.
+        let calls = "  actor a\n  actor b\n  actor c\n  call a b \"ask\"\n  call b c \"get\"\n  reply c b \"rows\"\n  reply b a \"ok\"";
+        let named = crate::elements(&read("sequence", calls));
+        let find = |id: &str| named.iter().find(|named| named.id == id).unwrap();
+        assert_eq!(find("message:a->b:ask").answer.as_deref(), Some("message:b->a:ok"));
+        assert_eq!(find("message:b->c:get").answer.as_deref(), Some("message:c->b:rows"));
+        assert_eq!(find("message:c->b:rows").answer, None);
+        let gone = marked_from(calls, "  actor a\n  actor b\n  call a b \"ask\"\n  reply b a \"ok\"");
+        let get: std::collections::BTreeSet<String> = ["message:b->c:get".to_string()].into();
+        let rows: std::collections::BTreeSet<String> = ["message:c->b:rows".to_string()].into();
+        let both = vec!["message:b->c:get".to_string(), "message:c->b:rows".to_string()];
+        assert_eq!(gone.unshown(&get).into_iter().collect::<Vec<_>>(), both);
+        assert_eq!(gone.unshown(&rows).into_iter().collect::<Vec<_>>(), both);
+        // An actor left out leaves out what it sends and receives.
+        let actor: std::collections::BTreeSet<String> = ["actor:c".to_string()].into();
+        assert_eq!(gone.unshown(&actor).len(), 3);
+    }
+
+    fn marked_from(before: &str, after: &str) -> Marked {
+        compared_marked("sequence", before, after)
+    }
+
+    fn compared_marked(kind: &str, before: &str, after: &str) -> Marked {
+        Marked::compare(read(kind, before), read(kind, after)).unwrap()
     }
 }
