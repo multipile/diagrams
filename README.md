@@ -37,6 +37,7 @@ two diagrams ─ change ─▶ a marked diagram ─ document ─▶ the document
 | Page | [`diagram-html`](crates/html) | Writes the document as HTML that loads and runs nothing: a whole page, or one element to embed. Each node is a `<div>` with its style inline, and each track CSS keyframes. |
 | Picture | [`diagram-render`](crates/render) | Builds the document as takumi's nodes, property by property, and renders it to PNG or WebP, or frame by frame to an animated GIF, WebP or APNG. Takumi parses no HTML, SVG or CSS. |
 | End to end | [`diagram-pipeline`](crates/pipeline) | The steps as one call, the `diagram` command, and the tests that run every case through every step. |
+| — | [`diagram-report`](crates/report) | No step: every case as one self-contained page, for whoever develops the diagrams. Each case drawn, each pair drawn still and animated, and every stage probed, with any id followed through every stage. The same cases give the same page, byte for byte, and it loads nothing. |
 
 A page and a picture of one document show the same thing: the renderer works out each frame from the same tracks the page's keyframes are written from, on the same curves.
 
@@ -229,9 +230,11 @@ Every case has its `group`, the directory it is in, and its `name`. Every path i
 nix develop         # the pinned Rust
 nix flake check     # build, every test, clippy, rustfmt and the cases as data, as CI does
 cargo test          # the same tests
+nix build .#report  # every case as one page: result/index.html
+cargo run -p diagram-report -- diff sequence   # the same page of some cases, in target/report.html
 ```
 
-The end-to-end tests keep what they make in `target/tmp/e2e/`: each case's page, picture, reveal and diff, to look at. `diagram-change`'s own test writes each case and each pair in `target/tmp/e2e/outline/` as a plain outline, every element with its kind, what it shows, what it joins and how it changed, under what holds it, from the file alone, as a writer that lays nothing out would. The probe test writes every stage of every case and pair in `target/tmp/e2e/probe/<group>/<name>/`, one text file a stage, from what the file said to the document a writer is given, each element under the same id, with `index.json` listing them; `diagram probe [<before>] <file>` writes the same for any file or pair.
+The end-to-end tests keep what they make in `target/tmp/e2e/`: each case's page, picture, reveal and diff, to look at. `diagram-change`'s own test writes each case and each pair in `target/tmp/e2e/outline/` as a plain outline, every element with its kind, what it shows, what it joins and how it changed, under what holds it, from the file alone, as a writer that lays nothing out would. The probe test writes every stage of every case and pair in `target/tmp/e2e/probe/<group>/<name>/`, one text file a stage, from what the file said to the document a writer is given, each element under the same id, with `index.json` listing them; `diagram probe [<before>] <file>` writes the same for any file or pair. `diagram-report` puts all of it on one page: each case's picture, a pair's still and animated diff, its source, and a tab for each stage, where clicking an id lists every line of every stage that names it.
 
 CI runs `nix flake check` on every pull request ([`check`](.github/workflows/check.yml)). A second workflow, [`test diagrams`](.github/workflows/test-diagrams.yml), renders every case as a picture and every pair as its diff, and shows them in the pull request's description, between `<!-- test-diagrams -->` and `<!-- /test-diagrams -->`, with each picture no run had stored before marked new. It stores each picture on the `assets/test-diagrams` branch, named by the SHA-256 of its bytes, so a picture is stored once. A pull request from a fork has a read-only token: its pictures are rendered, and not shown.
 

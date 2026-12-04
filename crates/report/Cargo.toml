@@ -1,0 +1,17 @@
+[package]
+name = "diagram-report"
+description = "Shows every case as one self-contained page, for whoever develops the diagrams: each drawn, animated and probed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "diagram-report"
+path = "src/main.rs"
+
+[dependencies]
+diagram-pipeline.workspace = true
+base64.workspace = true

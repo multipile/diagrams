@@ -46,14 +46,18 @@
               src = ./.;
               # The crates read more than Cargo's own files: the fonts they
               # embed and their licence, the cases the tests run, and the
-              # Markdown the docs include.
+              # Markdown the docs include, and the styles and script the
+              # report's page embeds.
               filter =
                 path: type:
                 (craneLib.filterCargoSources path type)
                 || pkgs.lib.hasSuffix ".diagram" path
                 || pkgs.lib.hasSuffix ".woff2" path
                 || pkgs.lib.hasSuffix ".txt" path
-                || pkgs.lib.hasSuffix ".md" path;
+                || pkgs.lib.hasSuffix ".md" path
+                # The report's page: its styles and its script.
+                || pkgs.lib.hasSuffix ".css" path
+                || pkgs.lib.hasSuffix ".js" path;
             };
             common = {
               inherit src;
@@ -64,6 +68,9 @@
               meta.mainProgram = "diagram";
             };
             cargoArtifacts = craneLib.buildDepsOnly common;
+            # Every crate built, with every test run: the diagram command,
+            # and the report's.
+            diagrams = craneLib.buildPackage (common // { inherit cargoArtifacts; });
             # The cases as data, for another repository's tests: every case
             # file and cases.json, which lists them. cases.nix says its
             # shape. It is the same on every system.
@@ -77,25 +84,32 @@
               common
               cargoArtifacts
               cases
+              diagrams
               ;
           }
         );
     in
     {
       packages = forAll (
-        { craneLib, common, cargoArtifacts, cases, ... }:
+        { pkgs, common, cases, diagrams, ... }:
         {
           # The diagram command, built with every test run.
-          default = craneLib.buildPackage (common // { inherit cargoArtifacts; });
+          default = diagrams;
           inherit cases;
+          # Every case as one page, to look at while developing:
+          # index.html, the same byte for byte for the same cases.
+          report = pkgs.runCommand "diagram-report" { } ''
+            mkdir -p $out
+            ${diagrams}/bin/diagram-report --cases ${common.src}/crates/pipeline/cases -o $out/index.html
+          '';
         }
       );
 
       checks = forAll (
-        { pkgs, craneLib, common, cargoArtifacts, cases, ... }:
+        { pkgs, craneLib, common, cargoArtifacts, cases, diagrams, ... }:
         {
           # The same derivation as packages.default, so it is built once.
-          build = craneLib.buildPackage (common // { inherit cargoArtifacts; });
+          build = diagrams;
           test = craneLib.cargoTest (common // { inherit cargoArtifacts; });
           clippy = craneLib.cargoClippy (
             common
