@@ -46,7 +46,7 @@ pub struct Named {
     pub subject: Subject,
     /// The ids of what holds it directly, the one it is drawn inside first:
     /// a step's lane, a task's lane and then its column, the box that holds
-    /// a box, or else the zone of its tier, the fragment a message or an else case is in, a
+    /// a box, or else the zone of its tier, the fragment a message or an else case is in (and, for a message in an alt's second case, its else case after it), a
     /// tree item's parent, the level just outside a level. A writer that
     /// nests elements nests each under the first; the rest only say what
     /// else holds it. Empty for an element nothing the file names holds.
@@ -409,7 +409,13 @@ fn walk(
     fragments: &[(&Fragment, String)],
     all: &mut Elements,
 ) {
-    let holder = || within.map(|(id, _)| id.to_string()).into_iter().collect::<Vec<_>>();
+    // A message is held by its fragment, and one in an alt's second case
+    // by its else case too.
+    let holder = || match within {
+        Some((id, case)) if case > 0 => vec![id.to_string(), id::fragment_else(id)],
+        Some((id, _)) => vec![id.to_string()],
+        None => Vec::new(),
+    };
     let case = within.map(|(_, case)| case);
     for message in messages {
         match message {

@@ -307,8 +307,9 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
         _ => 2,
     });
     // What a still diff shows of the first version, decided once for each
-    // subject removed: one whose drawing would muddle the second version
-    // is listed and not drawn, and so is each the marked diagram says
+    // subject removed: one whose drawing, or anything drawn with it such as
+    // a removed call's bar, would muddle the second version is listed and
+    // not drawn, and so is each the marked diagram says
     // cannot be shown without one listed.
     let mut subjects = subjects.0;
     let seeds: std::collections::BTreeSet<String> = subjects
@@ -318,7 +319,7 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
         .filter(|(n, _)| {
             elements
                 .iter()
-                .filter(|item| item.role == Role::Removed && item.subject == Some(*n))
+                .filter(|item| item.role == Role::Removed && (item.subject == Some(*n) || item.with == Some(*n)))
                 .any(|item| collides(&elements, &item.element))
         })
         .map(|(_, subject)| subject.id.clone())

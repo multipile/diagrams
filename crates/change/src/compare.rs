@@ -212,7 +212,9 @@ impl Marked {
 
     /// Two versions of a diagram, with what `report` says changed, whatever
     /// the files say: what it names added or changed is marked so in the
-    /// second version, and what it names removed in the first. An element
+    /// second version, and what it names removed in the first, but only
+    /// what the first version alone has: removed marks nothing the drawn
+    /// diagram has, though the report names it. An element
     /// is named by its subject, by its key or its two ends though another
     /// shares them, or by its id. Of added and changed, the first that
     /// names it wins.
@@ -227,7 +229,7 @@ impl Marked {
         for (a, entry) in new.iter().enumerate() {
             first.insert(entry.named.id.clone(), matched[a].map(|b| old[b].named.id.clone()));
         }
-        let drawn = first
+        let drawn: BTreeMap<String, String> = first
             .iter()
             .filter_map(|(id, first)| first.clone().map(|first| (first, id.clone())))
             .collect();
@@ -245,7 +247,7 @@ impl Marked {
         // Removed marks only what the first version alone has.
         let removed = old
             .iter()
-            .filter(|entry| names(&report.removed, entry) && !drawn_has(&drawn, &entry.named.id))
+            .filter(|entry| names(&report.removed, entry) && !drawn.contains_key(&entry.named.id))
             .map(|entry| entry.named.id.clone())
             .collect();
         Ok(Marked {
@@ -401,13 +403,10 @@ impl Marked {
     /// since an id both versions name is the same element. Empty for a
     /// plain diagram.
     pub fn removed(&self) -> Vec<Named> {
-        let Some(before) = &self.before else {
-            return Vec::new();
-        };
-        entries(before)
-            .into_iter()
-            .map(|entry| entry.named)
+        self.named_before
+            .iter()
             .filter(|named| self.removed.contains(&named.id))
+            .cloned()
             .map(|mut named| {
                 for holder in &mut named.within {
                     if let Some(drawn) = self.drawn(holder) {
@@ -418,12 +417,6 @@ impl Marked {
             })
             .collect()
     }
-}
-
-/// Whether the drawn diagram has the element of the first version with
-/// `id`.
-fn drawn_has(drawn: &BTreeMap<String, String>, id: &str) -> bool {
-    drawn.contains_key(id)
 }
 
 /// What a reader calls `named`, an element of `all`, from what the file

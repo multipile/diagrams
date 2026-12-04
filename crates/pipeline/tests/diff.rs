@@ -693,6 +693,23 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
             "a-task-is-replaced",
             &[("line:collect->audit", "added"), ("task:audit", "added")],
         ),
+        // A removed call's bar would cross what is drawn now: the call is
+        // listed with its reply and its bar.
+        (
+            "a-call-gives-way-to-notices",
+            &[("message:b->c:m1", "added"), ("message:b->c:m2", "added")],
+        ),
+        // An alt becomes an opt: its else case is listed, and the message
+        // in it with it.
+        (
+            "an-alt-is-unwound",
+            &[
+                ("fragment:0", "changed"),
+                ("message:a->b:p", "added"),
+                ("message:a->b:q", "added"),
+                ("message:a->b:w", "added"),
+            ],
+        ),
         // The measure is drawn only as its caption.
         ("a-measure-changes", &[("caption:0", "changed")]),
         // The other parts' shares, short names and the legend are the
@@ -948,4 +965,41 @@ fn a_removed_state_left_out_leaves_out_what_goes_with_it() {
     let ids: Vec<&str> = animated.nodes.iter().filter_map(|node| node.id.as_deref()).collect();
     assert!(ids.contains(&"transition:running->failed:crash"), "{ids:?}");
     assert!(ids.contains(&"end:failed"), "{ids:?}");
+}
+
+#[test]
+fn what_is_drawn_with_a_removed_subject_decides_with_it() {
+    // A removed call's bar would cross the notices drawn there now: the
+    // call is listed with its reply, and its bar is not drawn.
+    let drawn = drawn_ids("a-call-gives-way-to-notices");
+    for id in ["message:a->b:x", "message:b->a:ok"] {
+        assert!(!drawn.iter().any(|drawn| drawn == id), "{id}: {drawn:?}");
+    }
+    assert!(!drawn.iter().any(|id| id.starts_with("activation:")), "{drawn:?}");
+    // A message in an alt's second case goes with its else case: removed
+    // with it, it is not drawn faded once the else case is listed.
+    let drawn = drawn_ids("an-alt-is-unwound");
+    for id in ["fragment:0:else", "fragment:0:guard", "message:a->b:y"] {
+        assert!(!drawn.iter().any(|drawn| drawn == id), "{id}: {drawn:?}");
+    }
+}
+
+#[test]
+fn a_report_that_names_a_kept_element_removed_marks_nothing() {
+    // Removed names only what the first version alone has: of a diagram
+    // compared with itself, nothing.
+    let case = cases("dependency")
+        .into_iter()
+        .find(|c| c.name.ends_with("the-cli-crates"))
+        .unwrap();
+    let diagram = diagram_pipeline::read(&case.source).unwrap().diagram;
+    let report = diagram_pipeline::Report {
+        removed: vec![diagram_pipeline::Subject::element("storage")],
+        ..Default::default()
+    };
+    let document = diagram_document::changed_document(&diagram, &report);
+    let changes = document.changes.unwrap();
+    assert_eq!((changes.added, changes.removed, changes.changed), (0, 0, 0));
+    let html = diagram_html::page(&document, &diagram_pipeline::Options::default());
+    assert!(!html.contains("data-id=\"badge:"), "an element is marked");
 }

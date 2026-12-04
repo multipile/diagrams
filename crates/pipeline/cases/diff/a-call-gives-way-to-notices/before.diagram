@@ -1,0 +1,9 @@
+diagram sequence version=1 {
+  title "A call gives way to notices"
+  desc "B no longer answers a call from a; it notifies c twice instead."
+  actor a "a"
+  actor b "b"
+  actor c "c"
+  call a b "x"
+  reply b a "ok"
+}
