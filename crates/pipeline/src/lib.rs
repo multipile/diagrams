@@ -7,7 +7,11 @@
 //! re-exported as [`change`].
 //!
 //! The end-to-end tests of this repository live with this crate, in
-//! `tests/`, and the diagrams they run are in `cases/`.
+//! `tests/`, and the diagrams they run are in `cases/`. [`probe`] writes
+//! what every stage holds of a diagram as text, to follow one element from
+//! the file to the picture.
+
+pub mod probe;
 
 use std::fmt;
 
