@@ -53,16 +53,9 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
     let mut painter = Painter::default();
     let mark = animated.then(|| painter.track(Track::change(HIDDEN, Pose::REST, MARK_AT, MARK_MS, Ease::Out)));
     let mut nodes = vec![heading(&diff.scene)];
-    let drawn = |item: &DiffElement| {
-        animated
-            || !(item.role == Role::Old
-                // The first version's own, which the report does not say
-                // was removed, is no part of the second.
-                || item.role == Role::Removed && item.status == Status::Same && !item.ghost
-                || item.role == Role::Removed && overlaps_second(diff, &item.element))
-    };
+    let drawn = |item: &DiffElement| animated || diff.drawn_still(item);
     if !animated {
-        painter.marks = marks(diff.elements.iter().filter(|item| drawn(item)));
+        painter.marks = marks(diff, diff.elements.iter().filter(|item| drawn(item)));
     }
     for item in &diff.elements {
         if !drawn(item) {
@@ -97,7 +90,11 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
         } else {
             Marking::Still
         };
-        nodes.push(painter.element(&item.element, item.status, &marking).with_track(track));
+        nodes.push(
+            painter
+                .element(&item.element, diff.status(item), &marking)
+                .with_track(track),
+        );
     }
 
     let ledger = ledger(diff);
@@ -750,7 +747,10 @@ fn chevron(points: &[Point], width: i32, color: Rgba) -> Node {
 /// stretches first, where the badge is clear of every other line, every
 /// box and every badge before it. A line with no such place keeps its
 /// badge at the middle of its longest stretch.
-fn marks<'e>(drawn: impl Iterator<Item = &'e DiffElement> + Clone) -> std::collections::BTreeMap<String, Point> {
+fn marks<'e>(
+    diff: &Diff,
+    drawn: impl Iterator<Item = &'e DiffElement> + Clone,
+) -> std::collections::BTreeMap<String, Point> {
     const SIZE: i32 = 18;
     let badge = |at: Point| Rect::new(at.x, at.y - SIZE + 2, SIZE, SIZE).grow(2);
     let mut placed: Vec<Rect> = Vec::new();
@@ -760,7 +760,7 @@ fn marks<'e>(drawn: impl Iterator<Item = &'e DiffElement> + Clone) -> std::colle
         let Shape::Line(line) = &element.shape else {
             continue;
         };
-        if item.status == Status::Same || line.label.is_some() {
+        if diff.status(item) == Status::Same || line.label.is_some() {
             continue;
         }
         let clear = |rect: Rect| {
@@ -790,64 +790,8 @@ fn marks<'e>(drawn: impl Iterator<Item = &'e DiffElement> + Clone) -> std::colle
     marks
 }
 
-/// Whether a removed element sits where an element of the second version
-/// is drawn, so that drawing it faded would only muddle both. A removed box
-/// does when it covers one. A removed line does when it runs beside a line
-/// of the second version, or when a box at one of its ends is removed and
-/// not drawn: it would seem to lead to whatever is drawn there now.
-fn overlaps_second(diff: &Diff, removed: &Element) -> bool {
-    if let Shape::Line(line) = &removed.shape {
-        let end_hidden = line.ends.as_ref().is_some_and(|(from, to)| {
-            diff.elements.iter().any(|item| {
-                item.role == Role::Removed
-                    && matches!(&item.element.shape, Shape::Box(shape)
-                        if shape.key.as_deref() == Some(from.as_str()) || shape.key.as_deref() == Some(to.as_str()))
-                    && overlaps_second(diff, &item.element)
-            })
-        });
-        return end_hidden
-            || diff.elements.iter().any(|item| {
-                !matches!(item.role, Role::Old | Role::Removed)
-                    && matches!(&item.element.shape, Shape::Line(other) if beside(&line.points, &other.points))
-            });
-    }
-    let bounds = removed.shape.bounds();
-    diff.elements.iter().any(|item| {
-        !matches!(item.role, Role::Old | Role::Removed) && !matches!(item.element.shape, Shape::Region(_)) && {
-            let other = item.element.shape.bounds();
-            other.x < bounds.right()
-                && bounds.x < other.right()
-                && other.y < bounds.bottom()
-                && bounds.y < other.bottom()
-        }
-    })
-}
-
-/// How near two lines may run side by side before they read as one.
-const BESIDE: i32 = 12;
-
-/// Whether two routes run side by side: a stretch of one along a stretch of
-/// the other, closer than [`BESIDE`], for longer than that.
-fn beside(a: &[Point], b: &[Point]) -> bool {
-    let span = |p: i32, q: i32| (p.min(q), p.max(q));
-    a.windows(2).any(|s| {
-        b.windows(2).any(|t| {
-            let (s_flat, t_flat) = (s[0].y == s[1].y, t[0].y == t[1].y);
-            if s_flat != t_flat {
-                return false;
-            }
-            let (gap, (s0, s1), (t0, t1)) = if s_flat {
-                ((s[0].y - t[0].y).abs(), span(s[0].x, s[1].x), span(t[0].x, t[1].x))
-            } else {
-                ((s[0].x - t[0].x).abs(), span(s[0].y, s[1].y), span(t[0].y, t[1].y))
-            };
-            gap < BESIDE && s1.min(t1) - s0.max(t0) > BESIDE
-        })
-    })
-}
-
-/// Every change, a line each kind: what was added, removed and changed, by
-/// what each element shows.
+/// Every change, a line each kind: what was added, removed and changed,
+/// each subject once, by the name the marked diagram gives it.
 fn ledger(diff: &Diff) -> Vec<(Status, String)> {
     let mut lines = Vec::new();
     for (status, word) in [
@@ -855,74 +799,15 @@ fn ledger(diff: &Diff) -> Vec<(Status, String)> {
         (Status::Removed, "REMOVED"),
         (Status::Changed, "CHANGED"),
     ] {
-        // Each subject once, whatever the layout draws of it, by the first
-        // of its elements that shows text, or else the one that draws it
-        // whole.
-        let names: Vec<String> = diff
-            .subjects()
-            .into_iter()
-            .filter(|group| group[0].status == status)
-            .map(|group| {
-                let element = group
-                    .iter()
-                    .find(|item| shows_text(&item.element))
-                    .or_else(|| group.iter().find(|item| item.element.draws == scene::Draws::Subject))
-                    .unwrap_or(&group[0]);
-                shown(diff, &element.element)
-            })
+        let names: Vec<&str> = diff
+            .changes
+            .iter()
+            .filter(|change| change.status == status)
+            .map(|change| change.name.as_str())
             .collect();
         if !names.is_empty() {
             lines.push((status, format!("{word}: {}", names.join(" · "))));
         }
     }
     lines
-}
-
-/// Whether an element shows text the ledger can call it by.
-fn shows_text(element: &Element) -> bool {
-    matches!(
-        &element.shape,
-        Shape::Text(_) | Shape::Region(RegionShape { label: Some(_), .. })
-    ) || matches!(&element.shape, Shape::Box(shape) if !shape.name.is_empty())
-}
-
-/// What an element is called in the ledger: a box by its name, a line by
-/// its ends, the start's dot as the start into its state, a state's end dot
-/// as the state into its end, and the guard of an alt's else case after the
-/// kind of the fragment it is in.
-fn shown(diff: &Diff, element: &Element) -> String {
-    match &element.shape {
-        Shape::Box(shape) if !shape.name.is_empty() => shape.name.clone(),
-        Shape::Region(RegionShape { label: Some(label), .. }) => label.clone(),
-        Shape::Text(shape)
-            if matches!(
-                element.draws,
-                scene::Draws::PartOf {
-                    part: scene::Part::Guard,
-                    ..
-                }
-            ) =>
-        {
-            let kind = diff.elements.iter().find_map(|item| match &item.element.shape {
-                Shape::Region(RegionShape {
-                    kind: RegionKind::Fragment,
-                    label: Some(label),
-                    rect,
-                    ..
-                }) if rect.overlaps(&Rect::new(shape.at.x, shape.at.y, 1, 1)) => label.split(' ').next(),
-                _ => None,
-            });
-            match kind {
-                Some(kind) => format!("{kind} {}", shape.text),
-                None => shape.text.clone(),
-            }
-        }
-        Shape::Text(shape) => shape.text.clone(),
-        Shape::Dot(dot) if dot.ring => format!("{} → end", dot.state),
-        Shape::Dot(dot) => format!("start → {}", dot.state),
-        _ => {
-            let id = element.id.split_once(':').map_or(element.id.as_str(), |(_, rest)| rest);
-            id.replace("->", " → ")
-        }
-    }
 }

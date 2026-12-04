@@ -88,11 +88,14 @@ pub fn marked_document(marked: &Marked, animated: bool) -> Document {
 /// It decides nothing. An element the report does not list is drawn as
 /// unchanged, though the two versions draw it differently: still, it is
 /// the second version's, with no mark. An element the report lists as
-/// changed is marked, though both versions draw it the same. An element of
+/// changed is marked, though both versions draw it the same. A subject of
 /// the first version alone is drawn, faded, only when the report lists it,
-/// and, still, only where it muddles nothing of the second version: a box
-/// that covers one of its elements, a line that runs beside one of its
-/// lines or leads to a box left out, is only listed.
+/// and, still, only where it muddles nothing of the second version. Each
+/// subject is drawn whole or not at all: one whose drawing covers an
+/// element of the second version, or runs beside one of its lines, is only
+/// listed, and so is every subject removed that the marked diagram says
+/// cannot be shown without one listed ([`Marked::unshown`]): what joins it,
+/// what it holds, and a call with the reply that answers it.
 /// What the report names added or changed is of the second version, and
 /// what it names removed of the first. Each element drawn is marked as the
 /// subject of a change it draws: a state's end dot and its line as the end.

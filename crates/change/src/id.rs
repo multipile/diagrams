@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use diagram_format::{Arrow, Fragment, Line, Message, Sequence};
+use diagram_format::{Arrow, ArrowKind, Fragment, Line, Message, Sequence};
 
 /// The ids of `bases`, in order: the second of the same id given `#2`, the
 /// third `#3`.
@@ -187,6 +187,28 @@ pub(crate) fn message_bases(sequence: &Sequence) -> Vec<String> {
     arrows(&sequence.messages)
         .iter()
         .map(|arrow| format!("message:{}->{}:{}", arrow.from, arrow.to, arrow.label))
+        .collect()
+}
+
+/// Which reply answers each message, by their places in time order, the
+/// order [`messages`] gives: for a call from one actor to another, the
+/// first later reply from the actor called back to the caller, if there is
+/// one; for any other message, none. A layout holds the actor called active
+/// from the call to its answer, and a call and its answer are shown
+/// together.
+pub fn answers(sequence: &Sequence) -> Vec<Option<usize>> {
+    let all = arrows(&sequence.messages);
+    all.iter()
+        .enumerate()
+        .map(|(n, arrow)| {
+            if arrow.kind != ArrowKind::Call || arrow.from == arrow.to {
+                return None;
+            }
+            all[n + 1..]
+                .iter()
+                .position(|reply| reply.kind == ArrowKind::Reply && reply.from == arrow.to && reply.to == arrow.from)
+                .map(|k| n + 1 + k)
+        })
         .collect()
 }
 

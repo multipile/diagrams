@@ -231,6 +231,31 @@ fn every_pair_is_written_with_what_its_header_says_changed() {
             }
         }
         assert_eq!(rows.len(), drawn.len() + gone.len(), "{name}");
+        // What a writer lists of the change: each subject marked once, by
+        // a name it can be read by, counted as the header counts.
+        let changes = marked.changes();
+        let count = |status: Status| changes.iter().filter(|change| change.status == status).count();
+        assert_eq!(
+            (count(Status::Added), count(Status::Removed), count(Status::Changed)),
+            (added, removed, changed),
+            "{name}"
+        );
+        assert!(changes.iter().all(|change| !change.name.is_empty()), "{name}");
+        // A removed subject left out leaves out each removed subject that
+        // needs it, and nothing left out is ever one the drawn diagram has.
+        let removed_ids: std::collections::BTreeSet<String> = gone.iter().map(|named| named.id.clone()).collect();
+        for needing in &gone {
+            let needs = marked.subject_before(&needing.id).unwrap().needs();
+            for need in needs.into_iter().filter(|need| removed_ids.contains(*need)) {
+                let closure = marked.unshown(&[need.to_string()].into());
+                assert!(
+                    closure.contains(&needing.id),
+                    "{name}: {} needs {need}, and is shown without it",
+                    needing.id
+                );
+                assert!(closure.is_subset(&removed_ids), "{name}: {closure:?}");
+            }
+        }
         written += 1;
     }
     assert!(written >= 20, "{written} pairs written");
@@ -263,8 +288,8 @@ fn a_pair_is_written_with_each_element_under_what_holds_it() {
   fragment:0 [same] fragment "alt" "cached"
     fragment:0:else [changed] else "missed"
     message:server->server:read cache [same] message "read cache" actor:server → actor:server (case 0)
-    message:server->storage:get [same] message "get" actor:server → actor:storage (case 1)
-    message:storage->server:rows [same] message "rows" actor:storage → actor:server (case 1)
+    message:server->storage:get [same] message "get" actor:server → actor:storage (case 1) (in fragment:0:else)
+    message:storage->server:rows [same] message "rows" actor:storage → actor:server (case 1) (in fragment:0:else)
   message:server->client:page [same] message "page" actor:server → actor:client
 "#
     );

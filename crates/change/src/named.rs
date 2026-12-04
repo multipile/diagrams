@@ -46,7 +46,7 @@ pub struct Named {
     pub subject: Subject,
     /// The ids of what holds it directly, the one it is drawn inside first:
     /// a step's lane, a task's lane and then its column, the box that holds
-    /// a box, or else the zone of its tier, the fragment a message or an else case is in, a
+    /// a box, or else the zone of its tier, the fragment a message or an else case is in (and, for a message in an alt's second case, its else case after it), a
     /// tree item's parent, the level just outside a level. A writer that
     /// nests elements nests each under the first; the rest only say what
     /// else holds it. Empty for an element nothing the file names holds.
@@ -56,6 +56,25 @@ pub struct Named {
     /// from 0 in the order written: of an `alt`, 0 for its first case and
     /// 1 for its `else`. None for what no fragment holds.
     pub case: Option<usize>,
+    /// The id of the reply that answers a call ([`id::answers`]): the two
+    /// are shown together. None for any other element.
+    pub answer: Option<String>,
+}
+
+impl Named {
+    /// The ids of what it cannot be shown without: the elements it joins,
+    /// but itself, what holds it, and the reply that answers it. A writer
+    /// that leaves one of them out leaves it out too; a reply goes with
+    /// each call it answers the same way, which the call says.
+    pub fn needs(&self) -> Vec<&str> {
+        let mut needs: Vec<&str> = Vec::new();
+        if let Some((from, to)) = &self.ends {
+            needs.extend([from.as_str(), to.as_str()].into_iter().filter(|end| *end != self.id));
+        }
+        needs.extend(self.within.iter().map(String::as_str));
+        needs.extend(self.answer.as_deref());
+        needs
+    }
 }
 
 /// What kind of element a [`Named`] is.
@@ -192,6 +211,16 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
             let mut ids = id::messages(body).into_iter().zip(id::message_bases(body));
             let fragments = id::fragments(body);
             walk(&body.messages, None, &mut ids, &fragments, &mut all);
+            // Each call with the reply that answers it.
+            let messages: Vec<usize> = (0..all.entries.len())
+                .filter(|&n| all.entries[n].named.kind == ElementKind::Message)
+                .collect();
+            for (call, answer) in id::answers(body).into_iter().enumerate() {
+                if let Some(reply) = answer {
+                    let reply = all.entries[messages[reply]].named.id.clone();
+                    all.entries[messages[call]].named.answer = Some(reply);
+                }
+            }
         }
         Body::State(body) => {
             // Whether a state starts or ends is no part of the state: the
@@ -380,7 +409,13 @@ fn walk(
     fragments: &[(&Fragment, String)],
     all: &mut Elements,
 ) {
-    let holder = || within.map(|(id, _)| id.to_string()).into_iter().collect::<Vec<_>>();
+    // A message is held by its fragment, and one in an alt's second case
+    // by its else case too.
+    let holder = || match within {
+        Some((id, case)) if case > 0 => vec![id.to_string(), id::fragment_else(id)],
+        Some((id, _)) => vec![id.to_string()],
+        None => Vec::new(),
+    };
     let case = within.map(|(_, case)| case);
     for message in messages {
         match message {
@@ -457,6 +492,7 @@ impl Elements {
                 subject: subject.clone(),
                 within,
                 case: None,
+                answer: None,
             },
             said,
             keyed: Some(subject),
@@ -482,6 +518,7 @@ impl Elements {
                 subject: subject.clone(),
                 within: Vec::new(),
                 case: None,
+                answer: None,
             },
             base,
             said: line_said(line),
@@ -510,6 +547,7 @@ impl Elements {
                 ends,
                 within,
                 case: None,
+                answer: None,
             },
             said,
             keyed: None,
