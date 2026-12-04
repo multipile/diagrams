@@ -615,20 +615,31 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
                 ("message:server->client:token", "added"),
             ],
         ),
-        // What only the layout makes carries the mark of what it is drawn
-        // for.
-        (
-            "an-actor-is-renamed",
-            &[("actor:client", "changed"), ("lifeline:client", "changed")],
-        ),
+        // What only the layout makes is marked by the part of what it is
+        // drawn for that it draws: a lifeline only that its actor is
+        // there, so a renamed actor's lifeline is not marked.
+        ("an-actor-is-renamed", &[("actor:client", "changed")]),
+        // The second case's guard changed: the guard drawn under the
+        // divider is marked, and the divider, there in both, is not.
         (
             "an-alt-guard-changes",
+            &[("fragment:0", "changed"), ("fragment:0:guard", "changed")],
+        ),
+        // An opt becomes an alt with a second case: the divider and its
+        // guard are added with the case, and the call in it opens a bar.
+        (
+            "an-alt-gains-an-else",
             &[
+                ("activation:storage:1", "added"),
                 ("fragment:0", "changed"),
-                ("fragment:0:else", "changed"),
-                ("fragment:0:guard", "changed"),
+                ("fragment:0:else", "added"),
+                ("fragment:0:guard", "added"),
+                ("message:server->storage:get", "added"),
+                ("message:storage->server:rows", "added"),
             ],
         ),
+        // A diagram has one start: when another state starts, its dot and
+        // line are changed.
         (
             "the-start-moves",
             &[
@@ -638,13 +649,40 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
                 ("state:waiting", "changed"),
             ],
         ),
-        // The note of `any` names the state renamed, and is not marked.
+        // The note of `any` names the state renamed, and is not marked;
+        // nor is the state's end dot, since it still ends.
+        ("the-target-of-any-is-renamed", &[("state:cancelled", "changed")]),
+        // A state that comes to end gains its ringed dot and the line to
+        // it.
         (
-            "the-target-of-any-is-renamed",
+            "a-state-becomes-an-end",
             &[
-                ("end:cancelled", "changed"),
-                ("line:end:cancelled", "changed"),
-                ("state:cancelled", "changed"),
+                ("end:failed", "added"),
+                ("line:end:failed", "added"),
+                ("state:failed", "changed"),
+            ],
+        ),
+        // A state that no longer ends loses its ringed dot and the line
+        // to it.
+        (
+            "a-state-stops-ending",
+            &[
+                ("end:failed", "removed"),
+                ("line:end:failed", "removed"),
+                ("state:failed", "changed"),
+            ],
+        ),
+        // An alt becomes an opt: its second case goes, with its divider, its
+        // guard, its messages and the bar its call opened.
+        (
+            "an-alt-loses-its-else",
+            &[
+                ("activation:storage:1", "removed"),
+                ("fragment:0", "changed"),
+                ("fragment:0:else", "removed"),
+                ("fragment:0:guard", "removed"),
+                ("message:server->storage:get", "removed"),
+                ("message:storage->server:rows", "removed"),
             ],
         ),
         // The measure is drawn only as its caption.
@@ -752,4 +790,21 @@ fn what_only_the_layout_makes_moves_with_what_it_is_drawn_for() {
         !diff.elements.iter().any(|item| item.role == Role::Removed),
         "a bar of a call kept is removed"
     );
+}
+
+#[test]
+fn a_moved_start_slides_to_the_state_it_now_starts() {
+    // A diagram has one start: when another state starts, its dot and its
+    // line are the same elements in both versions, moved and marked, and
+    // never drawn faded from the first version.
+    let case = diff_cases().into_iter().find(|c| c.name == "the-start-moves").unwrap();
+    let report = diagram_pipeline::compare(&case.before, &case.after).unwrap();
+    for animated in [false, true] {
+        let document = diagram_pipeline::diff_document(&case.before, &case.after, &report, animated).unwrap();
+        let ids: Vec<&str> = document.nodes.iter().filter_map(|node| node.id.as_deref()).collect();
+        for id in ["start", "line:start"] {
+            assert_eq!(ids.iter().filter(|other| **other == id).count(), 1, "{id}: {ids:?}");
+        }
+        assert!(!ids.iter().any(|id| id.ends_with("@before")), "{ids:?}");
+    }
 }

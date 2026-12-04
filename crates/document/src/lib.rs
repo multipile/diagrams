@@ -95,7 +95,9 @@ pub fn marked_document(marked: &Marked, animated: bool) -> Document {
 /// lines or leads to a box left out, is only listed.
 /// What the report names added or changed is of the second version, and
 /// what it names removed of the first. An element only the layout makes,
-/// such as a lifeline, is marked as the element it is drawn for is.
+/// such as a lifeline, comes and goes with the element it is drawn for, and
+/// is otherwise marked only when the part of it that it draws is said
+/// differently ([`diagram_change::Facet`]).
 /// [`compare`] gives the report of what the files say differently.
 pub fn diff_document(
     before: &Diagram,

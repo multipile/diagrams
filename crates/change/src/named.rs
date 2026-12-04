@@ -3,7 +3,7 @@
 
 use diagram_format::{Body, Branch, Diagram, Fragment, FragmentKind, Item, Line, Message};
 
-use crate::{Subject, id};
+use crate::{Facet, Subject, id};
 
 /// An element the file names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +109,10 @@ pub(crate) struct Entry {
     /// The key or the two ends it has, whether or not another element
     /// shares them, which a report may still name it by.
     pub keyed: Option<Subject>,
+    /// What it says of each [`Facet`] a layout draws apart from it, when it
+    /// says it: a state that starts or ends, an alt's second case and its
+    /// guard.
+    pub facets: Vec<(Facet, String)>,
 }
 
 /// What every item says: its name, its second line, its look and its
@@ -185,6 +189,13 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                     said,
                     vec![],
                 );
+                let facets = &mut all.entries.last_mut().unwrap().facets;
+                if state.start {
+                    facets.push((Facet::Start, String::new()));
+                }
+                if state.end {
+                    facets.push((Facet::End, String::new()));
+                }
             }
             let ids = id::transitions(body).into_iter().zip(id::transition_bases(body));
             for (transition, (id, base)) in body.transitions.iter().zip(ids) {
@@ -376,7 +387,12 @@ fn walk(
                     .chain(guards.iter().map(|guard| guard.to_string()))
                     .collect();
                 all.shape(id.clone(), None, ElementKind::Fragment, label, None, said, holder());
-                all.entries.last_mut().unwrap().named.case = case;
+                let entry = all.entries.last_mut().unwrap();
+                entry.named.case = case;
+                if let Some(second) = fragment.cases.get(1) {
+                    entry.facets.push((Facet::Else, String::new()));
+                    entry.facets.push((Facet::ElseGuard, second.guard.clone()));
+                }
                 for (n, case) in fragment.cases.iter().enumerate() {
                     walk(&case.messages, Some((id, n)), ids, fragments, all);
                 }
@@ -408,6 +424,7 @@ impl Elements {
             },
             said,
             keyed: Some(subject),
+            facets: Vec::new(),
         });
     }
 
@@ -434,6 +451,7 @@ impl Elements {
             base,
             said: line_said(line),
             keyed: Some(subject),
+            facets: Vec::new(),
         });
     }
 
@@ -461,6 +479,7 @@ impl Elements {
             },
             said,
             keyed: None,
+            facets: Vec::new(),
         });
     }
 

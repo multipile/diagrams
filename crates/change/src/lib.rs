@@ -10,6 +10,10 @@
 //! and whoever reports it: an element by its key, a line by the keys of its
 //! two ends, and anything else by its id.
 //!
+//! What a layout draws apart from an element, such as a state's end dot,
+//! is marked by the part of the element it draws, its [`Facet`]
+//! ([`Marked::facet`]).
+//!
 //! It gives the id of every element a diagram file names ([`id`]), the
 //! same in every version but for the few named by their place, and lists
 //! each with the subject a report names it by ([`elements`]).
@@ -28,7 +32,7 @@ mod compare;
 pub mod id;
 mod named;
 
-pub use compare::{DiffError, Marked, compare};
+pub use compare::{DiffError, Facet, Marked, compare};
 pub use named::{ElementKind, Named, elements};
 
 /// What a [`Report`] names: an element or a line of a diagram.

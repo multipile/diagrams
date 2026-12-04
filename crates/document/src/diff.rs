@@ -11,19 +11,37 @@
 //! An element of the second scene is the same element as the first's with
 //! the id the marked diagram pairs it with, which is its own id but for a
 //! repeat numbered otherwise in the two versions. An element only the
-//! layout makes, such as a lifeline, takes the status of the element it is
-//! drawn for, and one drawn for none, such as a treemap's legend, is the
-//! same.
+//! layout makes, such as a lifeline or a state's end dot, comes and goes
+//! with the element it is drawn for, and is otherwise marked only when the
+//! part of that element it draws is said differently ([`Facet`]): a state
+//! renamed marks the state, and not its end dot. One drawn for none, such
+//! as a treemap's legend, is the same.
 
-pub use diagram_change::{Marked, Report, Status, Subject};
+pub use diagram_change::{Facet, Marked, Report, Status, Subject};
 
 use crate::scene::*;
+
+/// The part of the element it is drawn for that a part only the layout
+/// makes draws.
+fn facet(part: Part) -> Facet {
+    match part {
+        Part::Lifeline | Part::Activation => Facet::Presence,
+        Part::Divider => Facet::Else,
+        Part::Guard => Facet::ElseGuard,
+        Part::Start | Part::StartLine => Facet::Start,
+        Part::End | Part::EndLine => Facet::End,
+        Part::Caption => Facet::Whole,
+    }
+}
 
 /// The status `marked` gives an element of the second version.
 fn status(marked: &Marked, element: &Element) -> Status {
     match &element.origin {
         Origin::Named => marked.status(&element.id),
-        Origin::Derived { owner: Some(owner), .. } => marked.status(owner),
+        Origin::Derived {
+            owner: Some(owner),
+            part,
+        } => marked.facet(owner, facet(*part)),
         Origin::Derived { owner: None, .. } => Status::Same,
     }
 }
@@ -32,7 +50,10 @@ fn status(marked: &Marked, element: &Element) -> Status {
 fn status_before(marked: &Marked, element: &Element) -> Status {
     match &element.origin {
         Origin::Named => marked.status_before(&element.id),
-        Origin::Derived { owner: Some(owner), .. } => marked.status_before(owner),
+        Origin::Derived {
+            owner: Some(owner),
+            part,
+        } => marked.facet_before(owner, facet(*part)),
         Origin::Derived { owner: None, .. } => Status::Same,
     }
 }
@@ -60,8 +81,8 @@ pub struct DiffElement {
     pub element: Element,
     pub role: Role,
     /// How the element changed, which is what it is marked as: the marked
-    /// diagram's status of it, or of the element it is drawn for. The
-    /// layout knows nothing of it.
+    /// diagram's status of it, or of the part of the element it is drawn
+    /// for that it draws. The layout knows nothing of it.
     pub status: Status,
 }
 
@@ -110,8 +131,9 @@ impl Diff {
 /// The element of the first scene that `element`, of the second, is: the
 /// one with the id the marked diagram pairs its id with, for an element the
 /// file names, or the same part of the element its owner is paired with,
-/// for one only the layout makes. None when the first has none, as for an
-/// element added, or drawn for one added.
+/// for one only the layout makes, but for the start's dot and line, which
+/// are the first's whichever state starts. None when the first has none,
+/// as for an element added, or drawn for one added.
 fn was<'s>(before: &'s Scene, marked: &Marked, element: &Element) -> Option<&'s Element> {
     let first = |id: &str| -> Option<String> {
         if marked.names(id) {
@@ -122,6 +144,15 @@ fn was<'s>(before: &'s Scene, marked: &Marked, element: &Element) -> Option<&'s 
     };
     match &element.origin {
         Origin::Named => before.element(&first(&element.id)?),
+        // A diagram has one start: its dot and its line are the same in
+        // both versions, whichever state they lead into.
+        Origin::Derived {
+            part: part @ (Part::Start | Part::StartLine),
+            ..
+        } => before
+            .elements
+            .iter()
+            .find(|old| matches!(&old.origin, Origin::Derived { part: p, .. } if p == part)),
         Origin::Derived {
             owner: Some(owner),
             part,
