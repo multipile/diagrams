@@ -89,10 +89,10 @@ fn a_still_diff_marks_each_change_and_lists_it_under_the_diagram() {
     assert!(html.contains("data-id=\"badge:added\""));
     assert!(html.contains("data-id=\"badge:changed\""));
     assert!(
-        html.contains("ADDED: pile → diagrams · diagrams → storage · diagrams"),
+        html.contains("ADDED: diagrams · pile → diagrams · diagrams → storage"),
         "{html}"
     );
-    assert!(html.contains("REMOVED: pile → guide · guide"));
+    assert!(html.contains("REMOVED: guide · pile → guide"));
     assert!(html.contains("CHANGED: storage"));
     let png = diagram_pipeline::diff_still(&renderer, &case.before, &case.after, StillFormat::Png, &[]).unwrap();
     keep(&case.name, "png", &png);
@@ -112,7 +112,7 @@ fn an_element_that_only_moved_is_not_marked() {
     let comment = html.split("data-id=\"box:comment\"").nth(1).unwrap();
     let comment = &comment[..comment.find("</div>\n").unwrap()];
     assert!(!comment.contains("badge:"), "the moved box is marked: {comment}");
-    assert!(html.contains("CHANGED: action → comment"));
+    assert!(html.contains("CHANGED: the action → sticky comment: summary"));
 }
 
 #[test]
@@ -275,7 +275,11 @@ fn the_command_marks_the_keys_and_the_lines_it_is_given() {
     assert!(status.success());
     let html = std::fs::read_to_string(&out).unwrap();
     assert_eq!(counted(&html, "changed"), 2);
-    assert!(html.contains("CHANGED: open → approve · Pay"), "{}", case.name);
+    assert!(
+        html.contains("CHANGED: Pay · Open the refund → Approve"),
+        "{}",
+        case.name
+    );
 }
 
 #[test]
@@ -367,7 +371,7 @@ fn a_diff_marks_what_its_caller_adds_to_the_report() {
         .collect();
     assert_eq!(marked, vec!["line:cli->piles", "box:storage"]);
     let html = diagram_html::page(&document, &diagram_pipeline::Options::default());
-    assert!(html.contains("CHANGED: cli → piles · storage"), "{html}");
+    assert!(html.contains("CHANGED: storage · cli → piles"), "{html}");
     let png = renderer.still(&document, StillFormat::Png, None).unwrap();
     keep("only-the-metadata-changes-storage-marked", "png", &png);
 
@@ -413,7 +417,7 @@ fn the_diff_command_marks_the_keys_and_the_lines_it_is_given() {
     assert_eq!(counted(&run(&[]), "changed"), 0);
     let html = run(&["--changed", "storage, cli->piles"]);
     assert_eq!(counted(&html, "changed"), 2);
-    assert!(html.contains("CHANGED: cli → piles · storage"), "{html}");
+    assert!(html.contains("CHANGED: storage · cli → piles"), "{html}");
 }
 
 #[test]
@@ -485,7 +489,7 @@ fn a_diff_draws_what_its_report_says_and_decides_nothing() {
     for animated in [false, true] {
         let (counts, html) = marked(&report, animated);
         assert_eq!(counts, (0, 1, 2));
-        assert!(html.contains("CHANGED: pile → piles · pile"), "{html}");
+        assert!(html.contains("CHANGED: pile · pile → piles"), "{html}");
         assert!(html.contains("REMOVED: guide"), "{html}");
         assert!(!html.contains("data-id=\"badge:added\""));
     }
@@ -506,7 +510,7 @@ fn a_still_diff_leaves_out_a_removed_line_that_would_muddle_the_second_version()
     assert!(!ids.contains(&"box:guide"), "{ids:?}");
     assert!(!ids.contains(&"line:pile->guide"), "{ids:?}");
     let html = diagram_html::page(&document, &diagram_pipeline::Options::default());
-    assert!(html.contains("REMOVED: pile → guide · guide"));
+    assert!(html.contains("REMOVED: guide · pile → guide"));
     // Animated, it still fades out.
     let animated = diagram_pipeline::diff_document(&case.before, &case.after, &report, true).unwrap();
     assert!(
@@ -838,12 +842,20 @@ fn what_draws_no_subject_fades_unmarked_with_what_it_is_drawn_for() {
 }
 
 #[test]
-fn the_ledger_names_an_end_by_its_state_and_an_else_case_by_its_fragment() {
+fn the_ledger_names_each_subject_by_what_the_file_says_of_it() {
     let ledger = |name: &str| {
         let case = diff_cases().into_iter().find(|c| c.name == name).unwrap();
         diagram_pipeline::diff_page(&case.before, &case.after, false, &[]).unwrap()
     };
     assert!(ledger("a-state-becomes-an-end").contains("ADDED: Failed → end"));
     assert!(ledger("the-start-moves").contains("CHANGED: start → Running"));
-    assert!(ledger("an-alt-guard-changes").contains("CHANGED: ALT [MISSED]"));
+    assert!(ledger("an-alt-guard-changes").contains("CHANGED: alt [missed]"));
+    // What joins two by their names, then its label, as the file writes it.
+    assert!(
+        ledger("a-state-that-ends-is-removed").contains("REMOVED: Failed · Failed → end · Running → Failed: crash")
+    );
+    assert!(ledger("a-call-is-inserted").contains("ADDED: client → server: sign in · server → client: token"));
+    assert!(ledger("a-measure-changes").contains("CHANGED: measure: lines of Rust"));
+    // A column by its label, not by the number its place gives it.
+    assert!(ledger("a-column-is-inserted").contains("ADDED: Plan"));
 }

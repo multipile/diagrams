@@ -178,6 +178,8 @@ So, by the rule:
 - Each element drawn is marked as the subject it draws, and a subject is counted and listed once, whatever draws it: a treemap's measure, drawn only as a caption, is marked there. What draws no subject is never marked: an actor's lifeline, the bar of a call answered, and a treemap's legend. A renamed actor marks the actor and not its lifeline, and a call added is marked, not the bar it opens.
 - What the file says of the whole diagram, its title, description, note and flow, is no element's, and is never marked.
 
+Under the diagram, each subject marked is listed once, in the order the file writes it, then what the first version alone had, by what the file says of it: an item by its name, what joins two by their names and then its label (`Running → Failed: crash`), the start as `start → Running`, an end as `Failed → end`, a fragment by its kind and guard (`alt [cached]`), an else case by its fragment's kind and its own guard, a treemap's measure and source by what they say. `diagram-change` names each, so that the drawing guesses nothing.
+
 Each is held by a pair in [`cases/diff/`](crates/pipeline/cases/diff).
 
 `diagram_document::changed_document(&read.diagram, &report)` draws one diagram with what a report says marked, for a diagram whose file did not change though what it shows did.

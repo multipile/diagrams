@@ -21,7 +21,7 @@
 //! versions, or the same part of the same subject, or of the element the
 //! file names that the layout drew it for.
 
-pub use diagram_change::{Marked, Report, Status, Subject};
+pub use diagram_change::{Change, Marked, Report, Status, Subject};
 
 use crate::scene::*;
 
@@ -86,41 +86,24 @@ pub struct DiffElement {
 }
 
 /// The second version's scene, and every element of both, each with its
-/// role and its status. A diff is always a comparison, though nothing in it
-/// changed: its document says how many elements were added, removed and
+/// role and its status, and every subject marked, as the marked diagram
+/// names and counts them. A diff is always a comparison, though nothing in
+/// it changed: its document says how many subjects were added, removed and
 /// changed, every count 0 if none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Diff {
     pub scene: Scene,
     pub elements: Vec<DiffElement>,
+    /// Every subject marked, each once, as [`Marked::changes`] gives them:
+    /// what the document lists under the diagram, and counts.
+    pub changes: Vec<Change>,
 }
 
 impl Diff {
-    /// The elements of each subject drawn, a subject once, in the order
-    /// first drawn: what the second version draws of it, or, for one the
-    /// first version alone has, what that draws. Neither the first version
-    /// of an element drawn anew, nor what draws no subject, is one.
-    pub fn subjects(&self) -> Vec<Vec<&DiffElement>> {
-        let mut groups: Vec<((bool, &str), Vec<&DiffElement>)> = Vec::new();
-        for item in self.elements.iter().filter(|item| item.role != Role::Old) {
-            let Some(subject) = item.subject.as_deref() else {
-                continue;
-            };
-            // A subject the first version alone has is named by its
-            // first-version id, which the second may give another.
-            let key = (item.role == Role::Removed, subject);
-            match groups.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, group)) => group.push(item),
-                None => groups.push((key, vec![item])),
-            }
-        }
-        groups.into_iter().map(|(_, group)| group).collect()
-    }
-
-    /// How many subjects drawn have `status`, each counted once, whatever
+    /// How many subjects were marked with `status`, each once, whatever
     /// the layout draws of it.
     pub fn count(&self, status: Status) -> usize {
-        self.subjects().iter().filter(|group| group[0].status == status).count()
+        self.changes.iter().filter(|change| change.status == status).count()
     }
 }
 
@@ -264,5 +247,9 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
     let mut scene = after.clone();
     scene.width = before.width.max(after.width);
     scene.height = before.height.max(after.height);
-    Diff { scene, elements }
+    Diff {
+        scene,
+        elements,
+        changes: marked.changes(),
+    }
 }

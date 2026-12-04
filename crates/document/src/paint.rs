@@ -846,8 +846,8 @@ fn beside(a: &[Point], b: &[Point]) -> bool {
     })
 }
 
-/// Every change, a line each kind: what was added, removed and changed, by
-/// what each element shows.
+/// Every change, a line each kind: what was added, removed and changed,
+/// each subject once, by the name the marked diagram gives it.
 fn ledger(diff: &Diff) -> Vec<(Status, String)> {
     let mut lines = Vec::new();
     for (status, word) in [
@@ -855,74 +855,15 @@ fn ledger(diff: &Diff) -> Vec<(Status, String)> {
         (Status::Removed, "REMOVED"),
         (Status::Changed, "CHANGED"),
     ] {
-        // Each subject once, whatever the layout draws of it, by the first
-        // of its elements that shows text, or else the one that draws it
-        // whole.
-        let names: Vec<String> = diff
-            .subjects()
-            .into_iter()
-            .filter(|group| group[0].status == status)
-            .map(|group| {
-                let element = group
-                    .iter()
-                    .find(|item| shows_text(&item.element))
-                    .or_else(|| group.iter().find(|item| item.element.draws == scene::Draws::Subject))
-                    .unwrap_or(&group[0]);
-                shown(diff, &element.element)
-            })
+        let names: Vec<&str> = diff
+            .changes
+            .iter()
+            .filter(|change| change.status == status)
+            .map(|change| change.name.as_str())
             .collect();
         if !names.is_empty() {
             lines.push((status, format!("{word}: {}", names.join(" · "))));
         }
     }
     lines
-}
-
-/// Whether an element shows text the ledger can call it by.
-fn shows_text(element: &Element) -> bool {
-    matches!(
-        &element.shape,
-        Shape::Text(_) | Shape::Region(RegionShape { label: Some(_), .. })
-    ) || matches!(&element.shape, Shape::Box(shape) if !shape.name.is_empty())
-}
-
-/// What an element is called in the ledger: a box by its name, a line by
-/// its ends, the start's dot as the start into its state, a state's end dot
-/// as the state into its end, and the guard of an alt's else case after the
-/// kind of the fragment it is in.
-fn shown(diff: &Diff, element: &Element) -> String {
-    match &element.shape {
-        Shape::Box(shape) if !shape.name.is_empty() => shape.name.clone(),
-        Shape::Region(RegionShape { label: Some(label), .. }) => label.clone(),
-        Shape::Text(shape)
-            if matches!(
-                element.draws,
-                scene::Draws::PartOf {
-                    part: scene::Part::Guard,
-                    ..
-                }
-            ) =>
-        {
-            let kind = diff.elements.iter().find_map(|item| match &item.element.shape {
-                Shape::Region(RegionShape {
-                    kind: RegionKind::Fragment,
-                    label: Some(label),
-                    rect,
-                    ..
-                }) if rect.overlaps(&Rect::new(shape.at.x, shape.at.y, 1, 1)) => label.split(' ').next(),
-                _ => None,
-            });
-            match kind {
-                Some(kind) => format!("{kind} {}", shape.text),
-                None => shape.text.clone(),
-            }
-        }
-        Shape::Text(shape) => shape.text.clone(),
-        Shape::Dot(dot) if dot.ring => format!("{} → end", dot.state),
-        Shape::Dot(dot) => format!("start → {}", dot.state),
-        _ => {
-            let id = element.id.split_once(':').map_or(element.id.as_str(), |(_, rest)| rest);
-            id.replace("->", " → ")
-        }
-    }
 }
