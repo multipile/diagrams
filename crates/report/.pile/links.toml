@@ -1,0 +1,16 @@
+version = "gitpile/1"
+
+[[edges]]
+type = "relies-on"
+target = "@pipeline"
+title = "draws each case, still and animated, and probes every stage of it with"
+
+[[edges]]
+type = "relies-on"
+target = "@cases"
+title = "shows every diagram of"
+
+[[edges]]
+type = "relies-on"
+target = "@document"
+title = "sets its page in the fonts of"

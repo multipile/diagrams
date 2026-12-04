@@ -4,7 +4,7 @@
 # `cargo test -p <crate>`.
 [workspace]
 resolver = "3"
-members = ["crates/format", "crates/change", "crates/document", "crates/html", "crates/render", "crates/pipeline"]
+members = ["crates/format", "crates/change", "crates/document", "crates/html", "crates/render", "crates/pipeline", "crates/report"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,6 +20,7 @@ diagram-change = { path = "crates/change" }
 diagram-document = { path = "crates/document" }
 diagram-html = { path = "crates/html" }
 diagram-render = { path = "crates/render" }
+diagram-pipeline = { path = "crates/pipeline" }
 kdl = "6.6"
 takumi = { version = "2.20", default-features = false, features = ["raster-backend", "woff2", "rayon"] }
 base64 = "0.22"
