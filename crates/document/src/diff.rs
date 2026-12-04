@@ -25,29 +25,6 @@ pub use diagram_change::{Change, Marked, Report, Status, Subject};
 
 use crate::scene::*;
 
-/// The id of the subject of a change `element` draws, if any, as its own
-/// version names it.
-fn subject(element: &Element) -> Option<String> {
-    element.draws.subject(&element.id).map(String::from)
-}
-
-/// The status `marked` gives an element of the second version: that of the
-/// subject of a change it draws, or the same when it draws none.
-fn status(marked: &Marked, element: &Element) -> Status {
-    element
-        .draws
-        .subject(&element.id)
-        .map_or(Status::Same, |subject| marked.status(subject))
-}
-
-/// The status `marked` gives an element of the first version alone.
-fn status_before(marked: &Marked, element: &Element) -> Status {
-    element
-        .draws
-        .subject(&element.id)
-        .map_or(Status::Same, |subject| marked.status_before(subject))
-}
-
 /// What an element does as one version becomes the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -66,34 +43,60 @@ pub enum Role {
     New,
 }
 
+/// Whether a subject of a change is drawn, in a still diff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    /// Drawn: a subject of the second version.
+    Drawn,
+    /// Drawn faded where the first version had it: a subject removed, which
+    /// muddles nothing of the second version.
+    Faded,
+    /// Not drawn: listed under the diagram when it is marked, as a subject
+    /// removed that would muddle the second version, or one of the first
+    /// version alone that nothing marks.
+    Listed,
+}
+
+/// A subject of a change, as a diff draws it: every element that draws it,
+/// whole or in part, is drawn as it says, and marked with its status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffSubject {
+    /// Its id, as its own version names it.
+    pub id: String,
+    /// Whether it is the first version's alone.
+    pub first: bool,
+    /// How it changed, as the marked diagram says.
+    pub status: Status,
+    /// Whether a still diff draws it.
+    pub presence: Presence,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DiffElement {
     pub element: Element,
     pub role: Role,
-    /// How the element changed, which is what it is marked as: the marked
-    /// diagram's status of the subject of a change it draws, or the same
-    /// when it draws none. The layout knows nothing of it.
-    pub status: Status,
-    /// The id of the subject of a change it draws, if any: of the second
-    /// version, or, for an element the first version alone has, of the
-    /// first, whatever id it is drawn under.
-    pub subject: Option<String>,
-    /// Whether it is drawn faded though unmarked: an element of the first
-    /// version alone that draws no subject, drawn for an element the file
-    /// names that was removed, such as a removed actor's lifeline. It goes
-    /// with that element, and is neither badged nor counted.
-    pub ghost: bool,
+    /// The subject of a change it draws, in [`Diff::subjects`]: it is
+    /// marked as that is. None for what draws no subject, and for the
+    /// first version of an element drawn anew. The layout knows nothing
+    /// of it.
+    pub subject: Option<usize>,
+    /// The subject it goes with, though it draws none, in
+    /// [`Diff::subjects`]: what the layout drew it for, such as a removed
+    /// actor's, for its lifeline. It is drawn as that is, unmarked.
+    pub with: Option<usize>,
 }
 
 /// The second version's scene, and every element of both, each with its
-/// role and its status, and every subject marked, as the marked diagram
-/// names and counts them. A diff is always a comparison, though nothing in
-/// it changed: its document says how many subjects were added, removed and
-/// changed, every count 0 if none.
+/// role, every subject they draw, and every subject marked, as the marked
+/// diagram names and counts them. A diff is always a comparison, though
+/// nothing in it changed: its document says how many subjects were added,
+/// removed and changed, every count 0 if none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Diff {
     pub scene: Scene,
     pub elements: Vec<DiffElement>,
+    /// Every subject an element draws, or goes with, once.
+    pub subjects: Vec<DiffSubject>,
     /// Every subject marked, each once, as [`Marked::changes`] gives them:
     /// what the document lists under the diagram, and counts.
     pub changes: Vec<Change>,
@@ -104,6 +107,54 @@ impl Diff {
     /// the layout draws of it.
     pub fn count(&self, status: Status) -> usize {
         self.changes.iter().filter(|change| change.status == status).count()
+    }
+
+    /// How `item` is marked: as the subject it draws, or not at all.
+    pub fn status(&self, item: &DiffElement) -> Status {
+        item.subject.map_or(Status::Same, |n| self.subjects[n].status)
+    }
+
+    /// Whether a still diff draws `item`: an element of the second version,
+    /// or one of the first alone whose subject, or the subject it goes
+    /// with, is drawn faded.
+    pub fn drawn_still(&self, item: &DiffElement) -> bool {
+        match item.role {
+            Role::Old => false,
+            Role::Removed => item
+                .subject
+                .or(item.with)
+                .is_some_and(|n| self.subjects[n].presence == Presence::Faded),
+            _ => true,
+        }
+    }
+}
+
+/// The subjects of a diff as they are found, each once.
+#[derive(Default)]
+struct Subjects(Vec<DiffSubject>);
+
+impl Subjects {
+    /// The subject of `marked` with `id`, of the drawn diagram or, when
+    /// `first`, of the first version alone.
+    fn of(&mut self, marked: &Marked, first: bool, id: &str) -> usize {
+        if let Some(n) = self.0.iter().position(|s| s.first == first && s.id == id) {
+            return n;
+        }
+        let (status, presence) = if first {
+            match marked.status_before(id) {
+                Status::Removed => (Status::Removed, Presence::Faded),
+                status => (status, Presence::Listed),
+            }
+        } else {
+            (marked.status(id), Presence::Drawn)
+        };
+        self.0.push(DiffSubject {
+            id: id.to_string(),
+            first,
+            status,
+            presence,
+        });
+        self.0.len() - 1
     }
 }
 
@@ -149,16 +200,23 @@ fn was<'s>(before: &'s Scene, marked: &Marked, element: &Element) -> Option<&'s 
 /// from where and how each scene draws it.
 pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
     let mut elements = Vec::new();
+    let mut subjects = Subjects::default();
     let mut matched = std::collections::BTreeSet::new();
     for element in &after.elements {
-        let status = status(marked, element);
+        let subject = element
+            .draws
+            .subject(&element.id)
+            .map(|id| subjects.of(marked, false, id));
+        let with = match &element.draws {
+            Draws::Layout { of: Some(of), .. } => Some(subjects.of(marked, false, of)),
+            _ => None,
+        };
         let Some(old) = was(before, marked, element) else {
             elements.push(DiffElement {
                 element: element.clone(),
                 role: Role::Added,
-                status,
-                subject: subject(element),
-                ghost: false,
+                subject,
+                with,
             });
             continue;
         };
@@ -186,16 +244,14 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
                     ..old.clone()
                 },
                 role: Role::Old,
-                status: Status::Same,
                 subject: None,
-                ghost: false,
+                with: None,
             });
             elements.push(DiffElement {
                 element: element.clone(),
                 role: Role::New,
-                status,
-                subject: subject(element),
-                ghost: false,
+                subject,
+                with,
             });
         } else {
             let role = if was.x != is.x || was.y != is.y {
@@ -209,9 +265,8 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
             elements.push(DiffElement {
                 element: element.clone(),
                 role,
-                status,
-                subject: subject(element),
-                ghost: false,
+                subject,
+                with,
             });
         }
     }
@@ -224,16 +279,23 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
             } else {
                 element.id.clone()
             };
+            let subject = element
+                .draws
+                .subject(&element.id)
+                .map(|id| subjects.of(marked, true, id));
             // What draws no subject goes, faded and unmarked, with the
             // element it is drawn for, when that was removed.
-            let ghost = matches!(&element.draws, Draws::Layout { of: Some(of), .. }
-                if marked.status_before(of) == Status::Removed);
+            let with = match &element.draws {
+                Draws::Layout { of: Some(of), .. } if marked.status_before(of) == Status::Removed => {
+                    Some(subjects.of(marked, true, of))
+                }
+                _ => None,
+            };
             elements.push(DiffElement {
-                subject: subject(element),
                 element: Element { id, ..element.clone() },
                 role: Role::Removed,
-                status: status_before(marked, element),
-                ghost,
+                subject,
+                with,
             });
         }
     }
@@ -250,6 +312,7 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
     Diff {
         scene,
         elements,
+        subjects: subjects.0,
         changes: marked.changes(),
     }
 }

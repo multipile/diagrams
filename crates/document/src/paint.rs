@@ -54,15 +54,10 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
     let mark = animated.then(|| painter.track(Track::change(HIDDEN, Pose::REST, MARK_AT, MARK_MS, Ease::Out)));
     let mut nodes = vec![heading(&diff.scene)];
     let drawn = |item: &DiffElement| {
-        animated
-            || !(item.role == Role::Old
-                // The first version's own, which the report does not say
-                // was removed, is no part of the second.
-                || item.role == Role::Removed && item.status == Status::Same && !item.ghost
-                || item.role == Role::Removed && overlaps_second(diff, &item.element))
+        animated || diff.drawn_still(item) && !(item.role == Role::Removed && overlaps_second(diff, &item.element))
     };
     if !animated {
-        painter.marks = marks(diff.elements.iter().filter(|item| drawn(item)));
+        painter.marks = marks(diff, diff.elements.iter().filter(|item| drawn(item)));
     }
     for item in &diff.elements {
         if !drawn(item) {
@@ -97,7 +92,11 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
         } else {
             Marking::Still
         };
-        nodes.push(painter.element(&item.element, item.status, &marking).with_track(track));
+        nodes.push(
+            painter
+                .element(&item.element, diff.status(item), &marking)
+                .with_track(track),
+        );
     }
 
     let ledger = ledger(diff);
@@ -750,7 +749,10 @@ fn chevron(points: &[Point], width: i32, color: Rgba) -> Node {
 /// stretches first, where the badge is clear of every other line, every
 /// box and every badge before it. A line with no such place keeps its
 /// badge at the middle of its longest stretch.
-fn marks<'e>(drawn: impl Iterator<Item = &'e DiffElement> + Clone) -> std::collections::BTreeMap<String, Point> {
+fn marks<'e>(
+    diff: &Diff,
+    drawn: impl Iterator<Item = &'e DiffElement> + Clone,
+) -> std::collections::BTreeMap<String, Point> {
     const SIZE: i32 = 18;
     let badge = |at: Point| Rect::new(at.x, at.y - SIZE + 2, SIZE, SIZE).grow(2);
     let mut placed: Vec<Rect> = Vec::new();
@@ -760,7 +762,7 @@ fn marks<'e>(drawn: impl Iterator<Item = &'e DiffElement> + Clone) -> std::colle
         let Shape::Line(line) = &element.shape else {
             continue;
         };
-        if item.status == Status::Same || line.label.is_some() {
+        if diff.status(item) == Status::Same || line.label.is_some() {
             continue;
         }
         let clear = |rect: Rect| {
