@@ -53,14 +53,7 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
     let mut painter = Painter::default();
     let mark = animated.then(|| painter.track(Track::change(HIDDEN, Pose::REST, MARK_AT, MARK_MS, Ease::Out)));
     let mut nodes = vec![heading(&diff.scene)];
-    let drawn = |item: &DiffElement| {
-        animated
-            || !(item.role == Role::Old
-                // The first version's own, which the report does not say
-                // was removed, is no part of the second.
-                || item.role == Role::Removed && item.status == Status::Same && !item.ghost
-                || item.role == Role::Removed && overlaps_second(diff, &item.element))
-    };
+    let drawn = |item: &DiffElement| animated || still(diff, item).drawn();
     if !animated {
         painter.marks = marks(diff.elements.iter().filter(|item| drawn(item)));
     }
@@ -790,37 +783,94 @@ fn marks<'e>(drawn: impl Iterator<Item = &'e DiffElement> + Clone) -> std::colle
     marks
 }
 
+/// Whether a still diff draws an element of a diff, and why not when it
+/// does not. An animated diff draws every element.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Still {
+    /// It is drawn: an element of the second version, or one of the first
+    /// alone, faded.
+    Drawn,
+    /// The first version of an element the two versions draw differently:
+    /// the second is drawn in its place.
+    Old,
+    /// An element of the first version alone that nothing marks removed,
+    /// and that goes with nothing removed: it is no part of the second.
+    Unmarked,
+    /// A removed box, dot or text that covers the element of the second
+    /// version with this id.
+    Covers(String),
+    /// A removed line that runs beside the line of the second version with
+    /// this id.
+    Beside(String),
+    /// A removed line that leads to the removed box with this id, which is
+    /// not drawn: it would seem to lead to whatever is drawn there now.
+    LeadsToHidden(String),
+}
+
+impl Still {
+    pub fn drawn(&self) -> bool {
+        *self == Still::Drawn
+    }
+}
+
+/// Whether a still diff draws `item`, an element of `diff`, and why not
+/// when it does not: what [`diff_document`] decides, element by element.
+pub fn still(diff: &Diff, item: &DiffElement) -> Still {
+    if item.role == Role::Old {
+        return Still::Old;
+    }
+    if item.role != Role::Removed {
+        return Still::Drawn;
+    }
+    // The first version's own, which the report does not say was removed,
+    // is no part of the second.
+    if item.status == Status::Same && !item.ghost {
+        return Still::Unmarked;
+    }
+    overlaps_second(diff, &item.element).unwrap_or(Still::Drawn)
+}
+
 /// Whether a removed element sits where an element of the second version
-/// is drawn, so that drawing it faded would only muddle both. A removed box
-/// does when it covers one. A removed line does when it runs beside a line
-/// of the second version, or when a box at one of its ends is removed and
-/// not drawn: it would seem to lead to whatever is drawn there now.
-fn overlaps_second(diff: &Diff, removed: &Element) -> bool {
+/// is drawn, so that drawing it faded would only muddle both, and what it
+/// would muddle. A removed box does when it covers one. A removed line does
+/// when it runs beside a line of the second version, or when a box at one
+/// of its ends is removed and not drawn: it would seem to lead to whatever
+/// is drawn there now.
+fn overlaps_second(diff: &Diff, removed: &Element) -> Option<Still> {
     if let Shape::Line(line) = &removed.shape {
-        let end_hidden = line.ends.as_ref().is_some_and(|(from, to)| {
-            diff.elements.iter().any(|item| {
+        let end_hidden = line.ends.as_ref().and_then(|(from, to)| {
+            diff.elements.iter().find(|item| {
                 item.role == Role::Removed
                     && matches!(&item.element.shape, Shape::Box(shape)
                         if shape.key.as_deref() == Some(from.as_str()) || shape.key.as_deref() == Some(to.as_str()))
-                    && overlaps_second(diff, &item.element)
+                    && overlaps_second(diff, &item.element).is_some()
             })
         });
-        return end_hidden
-            || diff.elements.iter().any(|item| {
+        if let Some(item) = end_hidden {
+            return Some(Still::LeadsToHidden(item.element.id.clone()));
+        }
+        return diff
+            .elements
+            .iter()
+            .find(|item| {
                 !matches!(item.role, Role::Old | Role::Removed)
                     && matches!(&item.element.shape, Shape::Line(other) if beside(&line.points, &other.points))
-            });
+            })
+            .map(|item| Still::Beside(item.element.id.clone()));
     }
     let bounds = removed.shape.bounds();
-    diff.elements.iter().any(|item| {
-        !matches!(item.role, Role::Old | Role::Removed) && !matches!(item.element.shape, Shape::Region(_)) && {
-            let other = item.element.shape.bounds();
-            other.x < bounds.right()
-                && bounds.x < other.right()
-                && other.y < bounds.bottom()
-                && bounds.y < other.bottom()
-        }
-    })
+    diff.elements
+        .iter()
+        .find(|item| {
+            !matches!(item.role, Role::Old | Role::Removed) && !matches!(item.element.shape, Shape::Region(_)) && {
+                let other = item.element.shape.bounds();
+                other.x < bounds.right()
+                    && bounds.x < other.right()
+                    && other.y < bounds.bottom()
+                    && bounds.y < other.bottom()
+            }
+        })
+        .map(|item| Still::Covers(item.element.id.clone()))
 }
 
 /// How near two lines may run side by side before they read as one.

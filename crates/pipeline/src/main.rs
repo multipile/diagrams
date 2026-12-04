@@ -14,6 +14,9 @@ usage:
                                                or the diagram revealed (.gif .apng, or .webp with --reveal)
   diagram diff <before> <after> -o <out>       the two versions as a page or a picture, changes marked,
                                                or the first becoming the second (.gif .apng)
+  diagram probe <file> [<after>] [-o <dir>]    what every stage holds of a diagram, or of two
+                                               versions of one, as text: one file a stage in <dir>,
+                                               or every stage printed, each under its name
 options:
   --fps <n>       frames a second of an animation (default 25)
   --scale <n>     pixels of a picture for each pixel of the page (default 2)
@@ -215,6 +218,31 @@ fn run(args: &[String]) -> Result<(), String> {
                     .map_err(|error| fail(error.into()))?,
             };
             std::fs::write(out, bytes).map_err(|error| format!("{out}: {error}"))
+        }
+        "probe" => {
+            let (before, after) = match flags.files.as_slice() {
+                [after] => (None, after),
+                [before, after] => (Some(before), after),
+                _ => return Err(USAGE.to_string()),
+            };
+            let before_source = before.map(|path| read(path)).transpose()?;
+            let stages = diagram_pipeline::probe::probe(before_source.as_deref(), &read(after)?)
+                .map_err(|error| fail(after, error))?;
+            match flags.out.as_deref() {
+                Some(dir) => {
+                    std::fs::create_dir_all(dir).map_err(|error| format!("{dir}: {error}"))?;
+                    for stage in &stages {
+                        let path = Path::new(dir).join(format!("{}.txt", stage.name));
+                        std::fs::write(&path, &stage.text).map_err(|error| format!("{}: {error}", path.display()))?;
+                    }
+                }
+                None => {
+                    for stage in &stages {
+                        println!("== {}\n{}", stage.name, stage.text);
+                    }
+                }
+            }
+            Ok(())
         }
         _ => Err(format!("no command {command}\n\n{USAGE}")),
     }

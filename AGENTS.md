@@ -13,7 +13,7 @@ The repository declares piles: the top, one for each crate, the cases, what runs
 - A change to where a type puts its elements goes into its layout in `crates/document/src/layout/`, and comes with a test in `crates/pipeline/tests/types.rs` that says what the layout promises. A change to how anything looks or moves goes into the document (`paint.rs`, `theme.rs`), never into one writer: the page and the picture are both written from the document, and must keep showing the same thing.
 - A change to what counts as a change between two versions goes into `diagram-change` (`crates/change/src/compare.rs`), decided from what the files say and never from what is drawn, with a diff pair in `crates/pipeline/cases/diff/` that shows it.
 - Every type has several cases in `crates/pipeline/cases/<type>/`. A new type, word or rule comes with a case that uses it, and a rule with a case in `cases/invalid/` whose first line says the finding it expects: `// expect: <code> at <line>:<column>`. The flake's `cases` output gives every file there to other repositories, listed in a manifest that [`cases.nix`](cases.nix) makes from the files, so the directory holds cases and nothing else.
-- Look at what you changed: the tests keep every page, picture and animation in `target/tmp/e2e/`, and `cargo run -p diagram-pipeline -- render <file> -o <out>.png` draws one.
+- Look at what you changed: the tests keep every page, picture and animation in `target/tmp/e2e/`, and `cargo run -p diagram-pipeline -- render <file> -o <out>.png` draws one. To see where a stage gets something wrong, read its probe: `target/tmp/e2e/probe/` holds every stage of every case as text, and `cargo run -p diagram-pipeline -- probe <file> [<after>]` writes one.
 
 ## Commits
 
