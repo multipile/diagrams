@@ -669,25 +669,29 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
                 ("message:storage->server:rows", "removed"),
             ],
         ),
-        // A removed actor is marked, and so are the messages to it that
-        // muddle nothing; its lifeline and bar fade unmarked.
+        // A removed actor is drawn faded, with its lifeline. Its call
+        // would run beside a message of the second version, so it is only
+        // listed, and the reply that answers it with it, and the bar
+        // between them: never half a call.
         (
             "an-actor-is-removed",
             &[
                 ("actor:storage", "removed"),
                 ("message:server->server:read cache", "added"),
-                ("message:storage->server:rows", "removed"),
             ],
         ),
         // A state that ends is removed: its end goes with it, a subject of
         // its own, as the transition into it does.
+        // The removed state would sit where another is drawn now, so it is
+        // only listed, and with it what cannot be shown without it: the
+        // transition into it, and its end.
+        ("a-state-that-ends-is-removed", &[]),
+        // So for a removed task, which the task that replaces it covers:
+        // its handoffs, which nothing of the second version runs beside,
+        // are only listed with it.
         (
-            "a-state-that-ends-is-removed",
-            &[
-                ("end:failed", "removed"),
-                ("line:end:failed", "removed"),
-                ("transition:running->failed:crash", "removed"),
-            ],
+            "a-task-is-replaced",
+            &[("line:collect->audit", "added"), ("task:audit", "added")],
         ),
         // The measure is drawn only as its caption.
         ("a-measure-changes", &[("caption:0", "changed")]),
@@ -827,7 +831,11 @@ fn what_draws_no_subject_fades_unmarked_with_what_it_is_drawn_for() {
     // faded, with no badge, and counted nowhere.
     let drawn = drawn_ids("an-actor-is-removed");
     assert!(drawn.iter().any(|id| id == "lifeline:storage"), "{drawn:?}");
-    assert!(drawn.iter().any(|id| id == "activation:storage:1"), "{drawn:?}");
+    // The bar goes with its call, which is only listed here.
+    assert!(
+        !drawn.iter().any(|id| id.starts_with("activation:storage")),
+        "{drawn:?}"
+    );
     let marked = marked_ids("an-actor-is-removed");
     assert!(
         marked
@@ -858,4 +866,86 @@ fn the_ledger_names_each_subject_by_what_the_file_says_of_it() {
     assert!(ledger("a-measure-changes").contains("CHANGED: measure: lines of Rust"));
     // A column by its label, not by the number its place gives it.
     assert!(ledger("a-column-is-inserted").contains("ADDED: Plan"));
+}
+
+#[test]
+fn a_still_diff_shows_each_removed_subject_whole_or_not_at_all() {
+    use diagram_document::diff::{Presence, Role, Status};
+    use std::collections::BTreeSet;
+    for case in diff_cases() {
+        let (before, after) = (
+            diagram_pipeline::read(&case.before).unwrap().diagram,
+            diagram_pipeline::read(&case.after).unwrap().diagram,
+        );
+        let marked = diagram_pipeline::change::Marked::compare(before.clone(), after.clone()).unwrap();
+        let diff = diagram_document::diff::diff(
+            &diagram_document::layout(&before),
+            &diagram_document::layout(&after),
+            &marked,
+        );
+        // Every element of one subject, and every one drawn with it, is
+        // drawn or left out together.
+        for (n, subject) in diff.subjects.iter().enumerate() {
+            let verdicts: BTreeSet<bool> = diff
+                .elements
+                .iter()
+                .filter(|item| item.role != Role::Old && (item.subject == Some(n) || item.with == Some(n)))
+                .map(|item| diff.drawn_still(item))
+                .collect();
+            assert!(verdicts.len() <= 1, "{}: {} is half drawn", case.name, subject.id);
+        }
+        // Nothing drawn faded needs what is only listed: what it joins,
+        // what holds it, the call it answers or the reply that answers it.
+        let listed: BTreeSet<String> = diff
+            .subjects
+            .iter()
+            .filter(|subject| {
+                subject.first && subject.status == Status::Removed && subject.presence == Presence::Listed
+            })
+            .map(|subject| subject.id.clone())
+            .collect();
+        assert_eq!(marked.unshown(&listed), listed, "{}", case.name);
+        for subject in diff
+            .subjects
+            .iter()
+            .filter(|subject| subject.presence == Presence::Faded)
+        {
+            let needs = marked.subject_before(&subject.id).unwrap().needs();
+            assert!(
+                needs.iter().all(|need| !listed.contains(*need)),
+                "{}: {} is drawn without {needs:?}",
+                case.name,
+                subject.id
+            );
+        }
+    }
+}
+
+#[test]
+fn a_removed_state_left_out_leaves_out_what_goes_with_it() {
+    // Failed is removed, and Cancelled is drawn where it was: Failed is only
+    // listed, and so are the transition into it and its end, which would
+    // otherwise be drawn faded over the states the second version draws.
+    let drawn = drawn_ids("a-state-that-ends-is-removed");
+    for id in [
+        "state:failed",
+        "transition:running->failed:crash",
+        "end:failed",
+        "line:end:failed",
+    ] {
+        assert!(!drawn.iter().any(|drawn| drawn == id), "{id}: {drawn:?}");
+    }
+    let case = diff_cases()
+        .into_iter()
+        .find(|c| c.name == "a-state-that-ends-is-removed")
+        .unwrap();
+    let html = diagram_pipeline::diff_page(&case.before, &case.after, false, &[]).unwrap();
+    assert!(html.contains("REMOVED: Failed · Failed → end · Running → Failed: crash"));
+    assert_eq!(counted(&html, "removed"), 3);
+    // Animated, they still fade out where they were.
+    let report = diagram_pipeline::compare(&case.before, &case.after).unwrap();
+    let animated = diagram_pipeline::diff_document(&case.before, &case.after, &report, true).unwrap();
+    let ids: Vec<&str> = animated.nodes.iter().filter_map(|node| node.id.as_deref()).collect();
+    assert!(ids.contains(&"transition:running->failed:crash"), "{ids:?}");
+    assert!(ids.contains(&"end:failed"), "{ids:?}");
 }

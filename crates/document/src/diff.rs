@@ -306,13 +306,88 @@ pub fn diff(before: &Scene, after: &Scene, marked: &Marked) -> Diff {
         Shape::Line(_) => 1,
         _ => 2,
     });
+    // What a still diff shows of the first version, decided once for each
+    // subject removed: one whose drawing would muddle the second version
+    // is listed and not drawn, and so is each the marked diagram says
+    // cannot be shown without one listed.
+    let mut subjects = subjects.0;
+    let seeds: std::collections::BTreeSet<String> = subjects
+        .iter()
+        .enumerate()
+        .filter(|(_, subject)| subject.first && subject.presence == Presence::Faded)
+        .filter(|(n, _)| {
+            elements
+                .iter()
+                .filter(|item| item.role == Role::Removed && item.subject == Some(*n))
+                .any(|item| collides(&elements, &item.element))
+        })
+        .map(|(_, subject)| subject.id.clone())
+        .collect();
+    let unshown = marked.unshown(&seeds);
+    for subject in subjects.iter_mut().filter(|subject| subject.first) {
+        if unshown.contains(&subject.id) {
+            subject.presence = Presence::Listed;
+        }
+    }
     let mut scene = after.clone();
     scene.width = before.width.max(after.width);
     scene.height = before.height.max(after.height);
     Diff {
         scene,
         elements,
-        subjects: subjects.0,
+        subjects,
         changes: marked.changes(),
     }
+}
+
+/// Whether `removed`, of the first version alone, sits where `elements`
+/// of the second version are drawn, so that drawing it faded would muddle
+/// both: a box, a dot, a text or a region over one of the second version's
+/// own, which is no region; a line beside one of its lines. Only where
+/// each is drawn is asked here: what goes with what is the marked
+/// diagram's to say.
+fn collides(elements: &[DiffElement], removed: &Element) -> bool {
+    let second = elements
+        .iter()
+        .filter(|item| !matches!(item.role, Role::Old | Role::Removed))
+        .map(|item| &item.element.shape);
+    if let Shape::Line(line) = &removed.shape {
+        return second
+            .into_iter()
+            .any(|other| matches!(other, Shape::Line(other) if beside(&line.points, &other.points)));
+    }
+    let bounds = removed.shape.bounds();
+    second
+        .into_iter()
+        .filter(|other| !matches!(other, Shape::Region(_)))
+        .any(|other| {
+            let other = other.bounds();
+            other.x < bounds.right()
+                && bounds.x < other.right()
+                && other.y < bounds.bottom()
+                && bounds.y < other.bottom()
+        })
+}
+
+/// How near two lines may run side by side before they read as one.
+const BESIDE: i32 = 12;
+
+/// Whether two routes run side by side: a stretch of one along a stretch of
+/// the other, closer than [`BESIDE`], for longer than that.
+fn beside(a: &[Point], b: &[Point]) -> bool {
+    let span = |p: i32, q: i32| (p.min(q), p.max(q));
+    a.windows(2).any(|s| {
+        b.windows(2).any(|t| {
+            let (s_flat, t_flat) = (s[0].y == s[1].y, t[0].y == t[1].y);
+            if s_flat != t_flat {
+                return false;
+            }
+            let (gap, (s0, s1), (t0, t1)) = if s_flat {
+                ((s[0].y - t[0].y).abs(), span(s[0].x, s[1].x), span(t[0].x, t[1].x))
+            } else {
+                ((s[0].x - t[0].x).abs(), span(s[0].y, s[1].y), span(t[0].y, t[1].y))
+            };
+            gap < BESIDE && s1.min(t1) - s0.max(t0) > BESIDE
+        })
+    })
 }

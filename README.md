@@ -180,6 +180,8 @@ So, by the rule:
 
 Under the diagram, each subject marked is listed once, in the order the file writes it, then what the first version alone had, by what the file says of it: an item by its name, what joins two by their names and then its label (`Running → Failed: crash`), the start as `start → Running`, an end as `Failed → end`, a fragment by its kind and guard (`alt [cached]`), an else case by its fragment's kind and its own guard, a treemap's measure and source by what they say. `diagram-change` names each, so that the drawing guesses nothing.
 
+A still diff draws the second version, and what the first version alone had faded where the first version drew it, each subject whole or not at all. A subject removed that would sit on what the second version draws is only listed, and so is everything removed that cannot be shown without it, as `diagram-change` says: what it joins or holds, the end of a state, a call with the reply that answers it. A removed state that another now stands in the place of is listed with the transitions into it and its end, and none of them is drawn faded over the states that are there now. Animated, every one of them still fades out where it was.
+
 Each is held by a pair in [`cases/diff/`](crates/pipeline/cases/diff).
 
 `diagram_document::changed_document(&read.diagram, &report)` draws one diagram with what a report says marked, for a diagram whose file did not change though what it shows did.

@@ -53,9 +53,7 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
     let mut painter = Painter::default();
     let mark = animated.then(|| painter.track(Track::change(HIDDEN, Pose::REST, MARK_AT, MARK_MS, Ease::Out)));
     let mut nodes = vec![heading(&diff.scene)];
-    let drawn = |item: &DiffElement| {
-        animated || diff.drawn_still(item) && !(item.role == Role::Removed && overlaps_second(diff, &item.element))
-    };
+    let drawn = |item: &DiffElement| animated || diff.drawn_still(item);
     if !animated {
         painter.marks = marks(diff, diff.elements.iter().filter(|item| drawn(item)));
     }
@@ -790,62 +788,6 @@ fn marks<'e>(
         }
     }
     marks
-}
-
-/// Whether a removed element sits where an element of the second version
-/// is drawn, so that drawing it faded would only muddle both. A removed box
-/// does when it covers one. A removed line does when it runs beside a line
-/// of the second version, or when a box at one of its ends is removed and
-/// not drawn: it would seem to lead to whatever is drawn there now.
-fn overlaps_second(diff: &Diff, removed: &Element) -> bool {
-    if let Shape::Line(line) = &removed.shape {
-        let end_hidden = line.ends.as_ref().is_some_and(|(from, to)| {
-            diff.elements.iter().any(|item| {
-                item.role == Role::Removed
-                    && matches!(&item.element.shape, Shape::Box(shape)
-                        if shape.key.as_deref() == Some(from.as_str()) || shape.key.as_deref() == Some(to.as_str()))
-                    && overlaps_second(diff, &item.element)
-            })
-        });
-        return end_hidden
-            || diff.elements.iter().any(|item| {
-                !matches!(item.role, Role::Old | Role::Removed)
-                    && matches!(&item.element.shape, Shape::Line(other) if beside(&line.points, &other.points))
-            });
-    }
-    let bounds = removed.shape.bounds();
-    diff.elements.iter().any(|item| {
-        !matches!(item.role, Role::Old | Role::Removed) && !matches!(item.element.shape, Shape::Region(_)) && {
-            let other = item.element.shape.bounds();
-            other.x < bounds.right()
-                && bounds.x < other.right()
-                && other.y < bounds.bottom()
-                && bounds.y < other.bottom()
-        }
-    })
-}
-
-/// How near two lines may run side by side before they read as one.
-const BESIDE: i32 = 12;
-
-/// Whether two routes run side by side: a stretch of one along a stretch of
-/// the other, closer than [`BESIDE`], for longer than that.
-fn beside(a: &[Point], b: &[Point]) -> bool {
-    let span = |p: i32, q: i32| (p.min(q), p.max(q));
-    a.windows(2).any(|s| {
-        b.windows(2).any(|t| {
-            let (s_flat, t_flat) = (s[0].y == s[1].y, t[0].y == t[1].y);
-            if s_flat != t_flat {
-                return false;
-            }
-            let (gap, (s0, s1), (t0, t1)) = if s_flat {
-                ((s[0].y - t[0].y).abs(), span(s[0].x, s[1].x), span(t[0].x, t[1].x))
-            } else {
-                ((s[0].x - t[0].x).abs(), span(s[0].y, s[1].y), span(t[0].y, t[1].y))
-            };
-            gap < BESIDE && s1.min(t1) - s0.max(t0) > BESIDE
-        })
-    })
 }
 
 /// Every change, a line each kind: what was added, removed and changed,
