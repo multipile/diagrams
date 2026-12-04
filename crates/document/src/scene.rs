@@ -96,19 +96,25 @@ impl Scene {
     }
 }
 
-/// Where an element of a scene comes from.
+/// What an element of a scene draws: the subject of a change it is marked
+/// as, if any, and of what, for the layout, so that of two versions the
+/// element drawn as the same is the same.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Origin {
-    /// The file names it, and its id is the one `diagram_change::id` gives.
-    Named,
-    /// Only the layout makes it, such as a lifeline or the dot a state
-    /// machine starts from. `owner` is the id of the element the file names
-    /// that it is drawn for, an actor or the start state, or none when it
-    /// is drawn for no one element, such as a treemap's legend.
-    Derived { owner: Option<String>, part: Part },
+pub enum Draws {
+    /// A subject of a change whole, under its own id: an element the file names, such as a
+    /// box, or what it states on another, such as a state's end.
+    Subject,
+    /// A part of the subject of a change with the id `of`, which another
+    /// element may draw whole, such as the line into an end's dot. It is
+    /// marked as that subject is.
+    PartOf { of: String, part: Part },
+    /// What only the layout draws, for the element the file names with the
+    /// id `of`, or for none, such as a lifeline or a treemap's legend. It is
+    /// no subject and never marked: `of` only says what it moves with.
+    Layout { of: Option<String>, part: Part },
 }
 
-/// What an element only the layout makes is of the element it is drawn
+/// What an element that draws no subject whole is, of what it is drawn
 /// for: of two versions, the element drawn as the same part of the same
 /// element is the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,29 +123,27 @@ pub enum Part {
     Lifeline,
     /// The bar on a lifeline from a call to its reply, of the call.
     Activation,
-    /// The line between an alt's two cases.
-    Divider,
-    /// The guard of an alt's second case.
+    /// The guard of an alt's else case, under the line between its cases.
     Guard,
-    /// The dot a state machine starts from, of the start state.
-    Start,
-    /// The line from that dot into the start state.
+    /// The line from the start's dot into the state it starts.
     StartLine,
-    /// The ringed dot a state ends in.
-    End,
-    /// The line from a state into its ringed dot.
+    /// The line from a state into its end's dot.
     EndLine,
-    /// A line under a treemap: its measure, its source, or the legend,
-    /// which is drawn for no one part.
+    /// A line under a treemap that says its measure or its source.
     Caption,
+    /// The line under a treemap that names the parts too small for their
+    /// names, drawn for no one part.
+    Legend,
 }
 
-impl Origin {
-    /// The id of the element it is drawn for, when only the layout makes it.
-    pub fn owner(&self) -> Option<&str> {
+impl Draws {
+    /// The id of the subject of a change it is marked as, given its own id: none for
+    /// what only the layout draws.
+    pub fn subject<'e>(&'e self, id: &'e str) -> Option<&'e str> {
         match self {
-            Origin::Named => None,
-            Origin::Derived { owner, .. } => owner.as_deref(),
+            Draws::Subject => Some(id),
+            Draws::PartOf { of, .. } => Some(of),
+            Draws::Layout { .. } => None,
         }
     }
 }
@@ -151,8 +155,8 @@ pub struct Element {
     pub id: String,
     /// When it appears in a reveal: elements of one step appear together.
     pub step: u32,
-    /// Whether the file names the element, or only the layout makes it.
-    pub origin: Origin,
+    /// The subject of a change it is marked as, if any.
+    pub draws: Draws,
     pub shape: Shape,
 }
 
@@ -396,4 +400,7 @@ pub struct DotShape {
     pub center: Point,
     /// A ringed dot, where a state machine ends; a filled one, where it starts.
     pub ring: bool,
+    /// The name of the state it starts or ends, which the ledger calls it
+    /// by. It draws nothing.
+    pub state: String,
 }

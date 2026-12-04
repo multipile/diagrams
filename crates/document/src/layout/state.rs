@@ -86,22 +86,24 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
         } else {
             Point::new(rect.cx(), rect.y - DOT)
         };
-        let owner = Some(id::state(&start.item.key));
-        canvas.derived(
-            "start",
-            owner.clone(),
-            Part::Start,
+        let state = start.item.name.clone();
+        canvas.push(
+            id::START,
             0,
-            Shape::Dot(DotShape { center, ring: false }),
+            Shape::Dot(DotShape {
+                center,
+                ring: false,
+                state,
+            }),
         );
         let from = if right {
             Point::new(center.x + 6, center.y)
         } else {
             Point::new(center.x, center.y + 6)
         };
-        canvas.derived(
-            "line:start",
-            owner,
+        canvas.part_of(
+            format!("line:{}", id::START),
+            id::START.to_string(),
             Part::StartLine,
             0,
             Shape::Line(line_shape(
@@ -204,20 +206,23 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
             } else {
                 Point::new(center.x, center.y - 8)
             };
-            let owner = Some(id::state(&state.item.key));
-            canvas.derived(
-                format!("line:end:{}", state.item.key),
-                owner.clone(),
+            let end = id::end(&state.item.key);
+            canvas.part_of(
+                format!("line:{end}"),
+                end.clone(),
                 Part::EndLine,
                 step + 1,
                 Shape::Line(line_shape(vec![from, to], Head::Arrow, false, Tone::Muted, None)),
             );
-            canvas.derived(
-                format!("end:{}", state.item.key),
-                owner,
-                Part::End,
+            let state = state.item.name.clone();
+            canvas.push(
+                end,
                 step + 1,
-                Shape::Dot(DotShape { center, ring: true }),
+                Shape::Dot(DotShape {
+                    center,
+                    ring: true,
+                    state,
+                }),
             );
         }
         canvas.item(id::state(&state.item.key), step, &state.item, rect);

@@ -58,7 +58,7 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
             || !(item.role == Role::Old
                 // The first version's own, which the report does not say
                 // was removed, is no part of the second.
-                || item.role == Role::Removed && item.status == Status::Same
+                || item.role == Role::Removed && item.status == Status::Same && !item.ghost
                 || item.role == Role::Removed && overlaps_second(diff, &item.element))
     };
     if !animated {
@@ -855,13 +855,21 @@ fn ledger(diff: &Diff) -> Vec<(Status, String)> {
         (Status::Removed, "REMOVED"),
         (Status::Changed, "CHANGED"),
     ] {
-        // Each element the file names once, whatever the layout draws for
-        // it.
+        // Each subject once, whatever the layout draws of it, by the first
+        // of its elements that shows text, or else the one that draws it
+        // whole.
         let names: Vec<String> = diff
-            .named()
+            .subjects()
             .into_iter()
-            .filter(|item| item.status == status)
-            .map(|item| shown(&item.element))
+            .filter(|group| group[0].status == status)
+            .map(|group| {
+                let element = group
+                    .iter()
+                    .find(|item| shows_text(&item.element))
+                    .or_else(|| group.iter().find(|item| item.element.draws == scene::Draws::Subject))
+                    .unwrap_or(&group[0]);
+                shown(diff, &element.element)
+            })
             .collect();
         if !names.is_empty() {
             lines.push((status, format!("{word}: {}", names.join(" · "))));
@@ -870,13 +878,48 @@ fn ledger(diff: &Diff) -> Vec<(Status, String)> {
     lines
 }
 
+/// Whether an element shows text the ledger can call it by.
+fn shows_text(element: &Element) -> bool {
+    matches!(
+        &element.shape,
+        Shape::Text(_) | Shape::Region(RegionShape { label: Some(_), .. })
+    ) || matches!(&element.shape, Shape::Box(shape) if !shape.name.is_empty())
+}
+
 /// What an element is called in the ledger: a box by its name, a line by
-/// its ends.
-fn shown(element: &Element) -> String {
+/// its ends, the start's dot as the start into its state, a state's end dot
+/// as the state into its end, and the guard of an alt's else case after the
+/// kind of the fragment it is in.
+fn shown(diff: &Diff, element: &Element) -> String {
     match &element.shape {
         Shape::Box(shape) if !shape.name.is_empty() => shape.name.clone(),
         Shape::Region(RegionShape { label: Some(label), .. }) => label.clone(),
+        Shape::Text(shape)
+            if matches!(
+                element.draws,
+                scene::Draws::PartOf {
+                    part: scene::Part::Guard,
+                    ..
+                }
+            ) =>
+        {
+            let kind = diff.elements.iter().find_map(|item| match &item.element.shape {
+                Shape::Region(RegionShape {
+                    kind: RegionKind::Fragment,
+                    label: Some(label),
+                    rect,
+                    ..
+                }) if rect.overlaps(&Rect::new(shape.at.x, shape.at.y, 1, 1)) => label.split(' ').next(),
+                _ => None,
+            });
+            match kind {
+                Some(kind) => format!("{kind} {}", shape.text),
+                None => shape.text.clone(),
+            }
+        }
         Shape::Text(shape) => shape.text.clone(),
+        Shape::Dot(dot) if dot.ring => format!("{} → end", dot.state),
+        Shape::Dot(dot) => format!("start → {}", dot.state),
         _ => {
             let id = element.id.split_once(':').map_or(element.id.as_str(), |(_, rest)| rest);
             id.replace("->", " → ")

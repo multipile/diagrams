@@ -1,4 +1,4 @@
-// diff: added=0 removed=0 changed=2
+// diff: added=0 removed=0 changed=1
 diagram state version=1 {
   title "A job in a queue"
   desc "A job waits, runs, and is done or failed; any job can be cancelled."

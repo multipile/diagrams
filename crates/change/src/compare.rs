@@ -1,9 +1,11 @@
 //! What changed between two versions of a diagram, decided from what each
 //! file says, before anything is laid out.
 //!
-//! An element is added when the second version alone names it, removed when
-//! the first alone names it, and changed when both name it and anything the
-//! file says of it differs, but for two things:
+//! What is compared is each subject: anything the file states that a change
+//! can be marked on ([`crate::elements`] lists them). A subject is added
+//! when the second version alone states it, removed when the first alone
+//! states it, and changed when both state it and anything the file says of
+//! it differs, but for two things:
 //!
 //! - **where it stands**: a tier, a rank, a lane, a row, a column, or its
 //!   place in an order;
@@ -29,8 +31,11 @@
 //! | | a line | its label, its kind, its focus | its place among the lines |
 //! | sequence | an actor | the item | its place in the row |
 //! | | a message, `message:<from>-><to>:<label>` | call, reply, notify or self; whether it is a link; its focus | its place in time; the fragment and case it is in |
-//! | | a fragment, `fragment:<n>` | opt, loop or alt; the guard of each case | the messages it holds |
-//! | state | a state | the item; whether it starts; whether it ends | its place along the flow |
+//! | | a fragment, `fragment:<n>` | opt, loop or alt; its first case's guard | the messages it holds |
+//! | | an else case, `fragment:<n>:else` | its guard | the messages it holds |
+//! | state | a state | the item | its place along the flow |
+//! | | the start, `start` | which state it starts | — |
+//! | | an end, `end:<key>` | nothing: it is there while its state ends, or it is not | — |
 //! | | a transition, `transition:<from>-><to>:<on>` | its guard, its action, its focus | whether it is on the main path, which only orders the states; its place among the transitions |
 //! | | `any` | the state it goes to, its event | — |
 //! | swimlane | a lane | its name | its place among the lanes |
@@ -57,12 +62,15 @@
 //! by the longest run the two versions share, before any is marked, so that
 //! inserting a repeat marks the one inserted.
 //!
-//! What a layout draws apart from an element, and only for it, such as a
-//! lifeline or a state's end dot, comes and goes with the element: it is
-//! added with it and removed with it. Otherwise it is marked only when the
-//! part of the element it draws, its [`Facet`], is said differently, and
-//! never because something else of the element changed: a state renamed
-//! marks the state, and not its end dot.
+//! A state's start and its end, and an alt's else case, are subjects of
+//! their own, apart from the state or the fragment the file writes them
+//! on: a state renamed is changed, and its end is not; a state that comes
+//! to end is not changed, and its end is added. When another state starts,
+//! the start is changed.
+//!
+//! What a layout draws only for a subject, such as the line into an end's
+//! dot, is marked as that subject is. What it draws for none, such as a
+//! lifeline, the bar of a call, or a treemap's legend, is never marked.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -131,30 +139,6 @@ pub fn compare(before: &Diagram, after: &Diagram) -> Result<Report, DiffError> {
     Ok(report(&entries(before), &entries(after)))
 }
 
-/// The part of an element that a layout draws apart from it, and that
-/// what it draws is marked by ([`Marked::facet`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Facet {
-    /// The whole element, which nothing else draws: a treemap's measure or
-    /// source, drawn as a caption. It is marked as the element is.
-    Whole,
-    /// Only that the element is there: an actor's lifeline, or the bar of
-    /// the call that opens it. It is added and removed with the element,
-    /// and never changed.
-    Presence,
-    /// That the state starts: the start's dot and its line. A diagram has
-    /// one start, so when another state starts, they are changed, and
-    /// never added or removed but with the state it starts.
-    Start,
-    /// That the state ends: its ringed dot and its line, added when the
-    /// state comes to end, and removed when it no longer does.
-    End,
-    /// That an alt has a second case: the line between its cases.
-    Else,
-    /// The guard of an alt's second case, drawn under that line.
-    ElseGuard,
-}
-
 /// A diagram, with how each element it names changed: the diagram drawn,
 /// and, for a comparison, the version before it and what changed between
 /// the two, which `diagram-document` draws. A plain diagram is marked with
@@ -180,25 +164,6 @@ pub struct Marked {
     /// The inverse of `first`: each element of the first version the
     /// drawn diagram has, by its first-version id, with its drawn id.
     drawn: BTreeMap<String, String>,
-    /// What each element of the drawn diagram says of each [`Facet`] it
-    /// has, by its id.
-    facets: BTreeMap<(String, Facet), String>,
-    /// The same of the first version's elements, by their first-version
-    /// ids.
-    facets_before: BTreeMap<(String, Facet), String>,
-}
-
-/// What `entries` say of each facet, by the id of the element.
-fn facets(entries: &[Entry]) -> BTreeMap<(String, Facet), String> {
-    entries
-        .iter()
-        .flat_map(|entry| {
-            entry
-                .facets
-                .iter()
-                .map(|(facet, said)| ((entry.named.id.clone(), *facet), said.clone()))
-        })
-        .collect()
 }
 
 impl Marked {
@@ -212,8 +177,6 @@ impl Marked {
             removed: BTreeSet::new(),
             first: BTreeMap::new(),
             drawn: BTreeMap::new(),
-            facets: BTreeMap::new(),
-            facets_before: BTreeMap::new(),
         }
     }
 
@@ -268,8 +231,6 @@ impl Marked {
             removed,
             first,
             drawn,
-            facets: facets(&new),
-            facets_before: facets(&old),
         })
     }
 
@@ -307,59 +268,6 @@ impl Marked {
             Status::Removed
         } else {
             Status::Same
-        }
-    }
-
-    /// How what a layout draws of `facet` of the element of the drawn
-    /// diagram with `id` changed. It is added when the element is, and
-    /// otherwise only marked when the facet is said differently: added
-    /// when the first version did not say it, changed when it said it
-    /// otherwise. [`Facet::Whole`] is the element's own status,
-    /// [`Facet::Presence`] is never changed, and [`Facet::Start`] is
-    /// changed, and never added but with the state it starts, since a
-    /// diagram always has a start.
-    pub fn facet(&self, id: &str, facet: Facet) -> Status {
-        if facet == Facet::Whole {
-            return self.status(id);
-        }
-        if self.status(id) == Status::Added {
-            return Status::Added;
-        }
-        if !self.is_comparison() || facet == Facet::Presence {
-            return Status::Same;
-        }
-        let now = self.facets.get(&(id.to_string(), facet));
-        let was = self
-            .first(id)
-            .and_then(|first| self.facets_before.get(&(first.to_string(), facet)));
-        match (was, now) {
-            (was, now) if was == now => Status::Same,
-            _ if facet == Facet::Start => Status::Changed,
-            (None, Some(_)) => Status::Added,
-            (Some(_), Some(_)) => Status::Changed,
-            (_, None) => Status::Same,
-        }
-    }
-
-    /// How what a layout draws of `facet` of the element of the first
-    /// version with `id` changed, when the drawn diagram does not draw it:
-    /// removed when the element is, or when the drawn diagram no longer
-    /// says the facet. [`Facet::Start`] is never removed but with the state
-    /// it starts, since the drawn diagram has a start too.
-    pub fn facet_before(&self, id: &str, facet: Facet) -> Status {
-        if facet == Facet::Whole || self.status_before(id) == Status::Removed {
-            return self.status_before(id);
-        }
-        if !self.is_comparison() || matches!(facet, Facet::Presence | Facet::Start) {
-            return Status::Same;
-        }
-        let was = self.facets_before.get(&(id.to_string(), facet));
-        let now = self
-            .drawn(id)
-            .and_then(|drawn| self.facets.get(&(drawn.to_string(), facet)));
-        match (was, now) {
-            (Some(_), None) => Status::Removed,
-            _ => Status::Same,
         }
     }
 
@@ -726,12 +634,15 @@ mod tests {
                 "transition b c on=\"done\" main=#true\n  transition a b on=\"go\" main=#true",
             ),
         );
-        says(
-            "state",
-            base,
-            &base.replace("state b\n", "state b end=#true\n"),
-            &[Subject::element("b")],
-        );
+        // A state that comes to end is the same: its end is added.
+        let report = compared("state", base, &base.replace("state b\n", "state b end=#true\n"));
+        assert_eq!(report.added, vec![Subject::shape("end:b")], "{report:?}");
+        assert!(report.changed.is_empty() && report.removed.is_empty(), "{report:?}");
+        // Another state starts: the start is changed, and neither state.
+        let moved = base
+            .replace("state a start=#true", "state a")
+            .replace("state b\n", "state b start=#true\n");
+        says("state", base, &moved, &[Subject::shape("start")]);
         says(
             "state",
             base,
@@ -946,7 +857,7 @@ mod tests {
     }
 
     #[test]
-    fn a_facet_is_marked_only_when_it_is_said_differently() {
+    fn a_start_an_end_and_an_else_are_subjects_of_their_own() {
         let marked =
             |kind: &str, before: &str, after: &str| Marked::compare(read(kind, before), read(kind, after)).unwrap();
         let states = |a: &str, b: &str| {
@@ -954,76 +865,57 @@ mod tests {
                 "  state a \"A\"{a}\n  state b \"B\"{b}\n  state c \"C\" end=#true\n  transition a b on=\"go\"\n  transition b c on=\"on\""
             )
         };
-        // A state renamed is changed, and its end and its start are not.
+        // A state renamed is changed, and its end and the start are not.
         let renamed = marked(
             "state",
             &states(" start=#true", " end=#true"),
             &states(" start=#true", " end=#true").replace("\"B\"", "\"Bee\""),
         );
         assert_eq!(renamed.status("state:b"), Status::Changed);
-        assert_eq!(renamed.facet("state:b", Facet::End), Status::Same);
-        assert_eq!(renamed.facet("state:a", Facet::Start), Status::Same);
-        // A state that comes to end: its end is added; one that no longer
-        // ends: its end is removed.
+        assert_eq!(renamed.status("end:b"), Status::Same);
+        assert_eq!(renamed.status("start"), Status::Same);
+        // A state that comes to end: its end is added, and the state is the
+        // same; one that no longer ends: its end is removed.
         let ends = marked(
             "state",
             &states(" start=#true", ""),
             &states(" start=#true", " end=#true"),
         );
-        assert_eq!(ends.facet("state:b", Facet::End), Status::Added);
-        assert_eq!(ends.facet("state:c", Facet::End), Status::Same);
+        assert_eq!(ends.status("end:b"), Status::Added);
+        assert_eq!(ends.status("state:b"), Status::Same);
+        assert_eq!(ends.status("end:c"), Status::Same);
         let stops = marked(
             "state",
             &states(" start=#true", " end=#true"),
             &states(" start=#true", ""),
         );
-        assert_eq!(stops.facet_before("state:b", Facet::End), Status::Removed);
-        assert_eq!(stops.facet_before("state:c", Facet::End), Status::Same);
-        // The start moves: it is changed where it is now, and never removed.
+        assert_eq!(stops.status_before("end:b"), Status::Removed);
+        assert_eq!(stops.status("state:b"), Status::Same);
+        // The start moves: it is changed, and neither state is.
         let moved = marked("state", &states(" start=#true", ""), &states("", " start=#true"));
-        assert_eq!(moved.facet("state:b", Facet::Start), Status::Changed);
-        assert_eq!(moved.facet_before("state:a", Facet::Start), Status::Same);
+        assert_eq!(moved.status("start"), Status::Changed);
+        assert_eq!(moved.status("state:a"), Status::Same);
+        assert_eq!(moved.status("state:b"), Status::Same);
 
-        // A lifeline is only there: an actor renamed does not change it, an
-        // actor added adds it, and one removed removes it.
-        let actors = |b: &str| format!("  actor a\n  actor b{b}\n  call a b \"ask\"");
-        let renamed = marked("sequence", &actors(""), &actors(" \"bee\""));
-        assert_eq!(renamed.status("actor:b"), Status::Changed);
-        assert_eq!(renamed.facet("actor:b", Facet::Presence), Status::Same);
-        let one = "  actor a\n  self a \"think\"";
-        let added = marked("sequence", one, &actors(""));
-        assert_eq!(added.facet("actor:b", Facet::Presence), Status::Added);
-        let removed = marked("sequence", &actors(""), one);
-        assert_eq!(removed.facet_before("actor:b", Facet::Presence), Status::Removed);
-
-        // An alt: its second case's guard changed marks the guard, not the
-        // divider; an opt that becomes an alt adds both.
+        // An alt: its second case's guard changed marks its else case, not
+        // the fragment; an opt that becomes an alt adds an else case.
         let alt = |second: &str| {
             format!(
                 "  actor a\n  actor b\n  alt {{\n    case \"hit\" {{\n      call a b \"x\"\n    }}\n    case \"{second}\" {{\n      call a b \"y\"\n    }}\n  }}"
             )
         };
         let guard = marked("sequence", &alt("miss"), &alt("else"));
-        assert_eq!(guard.status("fragment:0"), Status::Changed);
-        assert_eq!(guard.facet("fragment:0", Facet::ElseGuard), Status::Changed);
-        assert_eq!(guard.facet("fragment:0", Facet::Else), Status::Same);
+        assert_eq!(guard.status("fragment:0"), Status::Same);
+        assert_eq!(guard.status("fragment:0:else"), Status::Changed);
         let opt = "  actor a\n  actor b\n  opt \"hit\" {\n    call a b \"x\"\n  }";
         let grown = marked("sequence", opt, &alt("miss"));
-        assert_eq!(grown.facet("fragment:0", Facet::Else), Status::Added);
-        assert_eq!(grown.facet("fragment:0", Facet::ElseGuard), Status::Added);
+        assert_eq!(grown.status("fragment:0"), Status::Changed, "an opt became an alt");
+        assert_eq!(grown.status("fragment:0:else"), Status::Added);
+        let shrunk = marked("sequence", &alt("miss"), opt);
+        assert_eq!(shrunk.status_before("fragment:0:else"), Status::Removed);
 
-        // A treemap's measure is drawn whole by its caption.
-        let parts = |measure: &str| {
-            format!(
-                "  measure \"{measure}\"\n  source \"s\"\n  part a value=4\n  part b value=3\n  part c value=2\n  part d value=1"
-            )
-        };
-        let measure = marked("treemap", &parts("lines"), &parts("bytes"));
-        assert_eq!(measure.facet(crate::id::MEASURE, Facet::Whole), Status::Changed);
-        assert_eq!(measure.facet(crate::id::SOURCE, Facet::Whole), Status::Same);
-
-        // A plain diagram marks no facet.
+        // A plain diagram marks nothing.
         let plain = Marked::plain(read("state", &states(" start=#true", "")));
-        assert_eq!(plain.facet("state:a", Facet::Start), Status::Same);
+        assert_eq!(plain.status("start"), Status::Same);
     }
 }

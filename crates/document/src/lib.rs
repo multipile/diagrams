@@ -94,10 +94,13 @@ pub fn marked_document(marked: &Marked, animated: bool) -> Document {
 /// that covers one of its elements, a line that runs beside one of its
 /// lines or leads to a box left out, is only listed.
 /// What the report names added or changed is of the second version, and
-/// what it names removed of the first. An element only the layout makes,
-/// such as a lifeline, comes and goes with the element it is drawn for, and
-/// is otherwise marked only when the part of it that it draws is said
-/// differently ([`diagram_change::Facet`]).
+/// what it names removed of the first. Each element drawn is marked as the
+/// subject of a change it draws: a state's end dot and its line as the end.
+/// The start and each end are subjects apart from their states, which a
+/// report names by id (`Subject::shape("start")`,
+/// `Subject::shape("end:done")`): a report that marks a state marks
+/// neither. What draws no subject, such as a lifeline, is never marked; a
+/// removed actor's lifeline fades with it, unmarked.
 /// [`compare`] gives the report of what the files say differently.
 pub fn diff_document(
     before: &Diagram,
@@ -114,7 +117,9 @@ pub fn diff_document(
 /// and each line the report lists as added or changed is outlined and
 /// badged, and listed under the diagram. What it lists as removed marks
 /// nothing: removed marks only what a first version alone has, and here
-/// the first version is the diagram itself.
+/// the first version is the diagram itself. A state's start and end are
+/// subjects of their own, named by id (`Subject::shape("end:done")`), so
+/// marking a state does not mark its end.
 ///
 /// This is how a review shows a diagram whose own file a change did not
 /// touch, though it touched what the diagram shows. What makes an element

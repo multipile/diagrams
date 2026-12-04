@@ -100,8 +100,24 @@ pub fn fragment(n: usize) -> String {
     format!("fragment:{n}")
 }
 
+/// The else case of the fragment with the id `fragment`: an alt's second
+/// case, drawn as the line between its cases and its guard under it.
+pub fn fragment_else(fragment: &str) -> String {
+    format!("{fragment}:else")
+}
+
 /// The transition every state of a state machine can make.
 pub const ANY: &str = "any";
+
+/// Where a state machine starts: the dot it starts from, and the line from
+/// it into the state the file says starts.
+pub const START: &str = "start";
+
+/// Where the state with `key` ends: the ringed dot it leads to, there only
+/// while the file says the state ends.
+pub fn end(key: &str) -> String {
+    format!("end:{key}")
+}
 
 /// What a treemap's area stands for.
 pub const MEASURE: &str = "measure";

@@ -597,40 +597,38 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
             "a-label-changes-case",
             &[("line:api->db", "changed"), ("line:web->api", "changed")],
         ),
-        // The repeat inserted is the one marked, and the bar its call opens.
+        // The repeat inserted is the one marked. The bar its call opens
+        // draws no subject, and is not.
         (
             "a-repeated-message-is-inserted",
             &[
-                ("activation:server:0", "added"),
                 ("message:client->server:ask", "added"),
                 ("message:server->client:ok", "added"),
             ],
         ),
-        // The bars after the call inserted are numbered on, and not marked.
+        // No bar is marked: the bars after the call inserted are numbered
+        // on, and the call's own bar draws no subject.
         (
             "a-call-is-inserted",
             &[
-                ("activation:server:0", "added"),
                 ("message:client->server:sign in", "added"),
                 ("message:server->client:token", "added"),
             ],
         ),
-        // What only the layout makes is marked by the part of what it is
-        // drawn for that it draws: a lifeline only that its actor is
-        // there, so a renamed actor's lifeline is not marked.
+        // A lifeline draws no subject, so a renamed actor's is not marked.
         ("an-actor-is-renamed", &[("actor:client", "changed")]),
-        // The second case's guard changed: the guard drawn under the
-        // divider is marked, and the divider, there in both, is not.
+        // The second case's guard changed: the else case is changed, drawn
+        // as the divider and the guard under it, and the fragment is not.
         (
             "an-alt-guard-changes",
-            &[("fragment:0", "changed"), ("fragment:0:guard", "changed")],
+            &[("fragment:0:else", "changed"), ("fragment:0:guard", "changed")],
         ),
-        // An opt becomes an alt with a second case: the divider and its
-        // guard are added with the case, and the call in it opens a bar.
+        // An opt becomes an alt with a second case: the fragment is
+        // changed, and the else case, its divider and guard, and its
+        // messages are added. The bar its call opens is not marked.
         (
             "an-alt-gains-an-else",
             &[
-                ("activation:storage:1", "added"),
                 ("fragment:0", "changed"),
                 ("fragment:0:else", "added"),
                 ("fragment:0:guard", "added"),
@@ -638,51 +636,53 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
                 ("message:storage->server:rows", "added"),
             ],
         ),
-        // A diagram has one start: when another state starts, its dot and
-        // line are changed.
-        (
-            "the-start-moves",
-            &[
-                ("line:start", "changed"),
-                ("start", "changed"),
-                ("state:running", "changed"),
-                ("state:waiting", "changed"),
-            ],
-        ),
+        // A diagram has one start: when another state starts, the start,
+        // its dot and line, is changed, and neither state is.
+        ("the-start-moves", &[("line:start", "changed"), ("start", "changed")]),
         // The note of `any` names the state renamed, and is not marked;
         // nor is the state's end dot, since it still ends.
         ("the-target-of-any-is-renamed", &[("state:cancelled", "changed")]),
-        // A state that comes to end gains its ringed dot and the line to
-        // it.
+        // A state that comes to end is the same, and its end, the ringed
+        // dot and the line to it, is added.
         (
             "a-state-becomes-an-end",
-            &[
-                ("end:failed", "added"),
-                ("line:end:failed", "added"),
-                ("state:failed", "changed"),
-            ],
+            &[("end:failed", "added"), ("line:end:failed", "added")],
         ),
-        // A state that no longer ends loses its ringed dot and the line
-        // to it.
+        // A state that no longer ends is the same, and its end is removed.
         (
             "a-state-stops-ending",
-            &[
-                ("end:failed", "removed"),
-                ("line:end:failed", "removed"),
-                ("state:failed", "changed"),
-            ],
+            &[("end:failed", "removed"), ("line:end:failed", "removed")],
         ),
-        // An alt becomes an opt: its second case goes, with its divider, its
-        // guard, its messages and the bar its call opened.
+        // An alt becomes an opt: its else case goes, with its divider, its
+        // guard and its messages. The bar its call opened is not marked.
         (
             "an-alt-loses-its-else",
             &[
-                ("activation:storage:1", "removed"),
                 ("fragment:0", "changed"),
                 ("fragment:0:else", "removed"),
                 ("fragment:0:guard", "removed"),
                 ("message:server->storage:get", "removed"),
                 ("message:storage->server:rows", "removed"),
+            ],
+        ),
+        // A removed actor is marked, and so are the messages to it that
+        // muddle nothing; its lifeline and bar fade unmarked.
+        (
+            "an-actor-is-removed",
+            &[
+                ("actor:storage", "removed"),
+                ("message:server->server:read cache", "added"),
+                ("message:storage->server:rows", "removed"),
+            ],
+        ),
+        // A state that ends is removed: its end goes with it, a subject of
+        // its own, as the transition into it does.
+        (
+            "a-state-that-ends-is-removed",
+            &[
+                ("end:failed", "removed"),
+                ("line:end:failed", "removed"),
+                ("transition:running->failed:crash", "removed"),
             ],
         ),
         // The measure is drawn only as its caption.
@@ -807,4 +807,43 @@ fn a_moved_start_slides_to_the_state_it_now_starts() {
         }
         assert!(!ids.iter().any(|id| id.ends_with("@before")), "{ids:?}");
     }
+}
+
+/// The ids of the nodes a still diff of the pair `name` draws.
+fn drawn_ids(name: &str) -> Vec<String> {
+    let case = diff_cases().into_iter().find(|c| c.name == name).unwrap();
+    let report = diagram_pipeline::compare(&case.before, &case.after).unwrap();
+    let document = diagram_pipeline::diff_document(&case.before, &case.after, &report, false).unwrap();
+    document.nodes.iter().filter_map(|node| node.id.clone()).collect()
+}
+
+#[test]
+fn what_draws_no_subject_fades_unmarked_with_what_it_is_drawn_for() {
+    // A removed actor's lifeline, and the bar of a removed call, are drawn
+    // faded, with no badge, and counted nowhere.
+    let drawn = drawn_ids("an-actor-is-removed");
+    assert!(drawn.iter().any(|id| id == "lifeline:storage"), "{drawn:?}");
+    assert!(drawn.iter().any(|id| id == "activation:storage:1"), "{drawn:?}");
+    let marked = marked_ids("an-actor-is-removed");
+    assert!(
+        marked
+            .iter()
+            .all(|(id, _)| !id.starts_with("lifeline:") && !id.starts_with("activation:")),
+        "{marked:?}"
+    );
+    let drawn = drawn_ids("an-alt-loses-its-else");
+    assert!(drawn.iter().any(|id| id == "activation:storage:1"), "{drawn:?}");
+    // A lifeline whose actor is kept is not drawn twice.
+    assert_eq!(drawn.iter().filter(|id| *id == "lifeline:server").count(), 1);
+}
+
+#[test]
+fn the_ledger_names_an_end_by_its_state_and_an_else_case_by_its_fragment() {
+    let ledger = |name: &str| {
+        let case = diff_cases().into_iter().find(|c| c.name == name).unwrap();
+        diagram_pipeline::diff_page(&case.before, &case.after, false, &[]).unwrap()
+    };
+    assert!(ledger("a-state-becomes-an-end").contains("ADDED: Failed → end"));
+    assert!(ledger("the-start-moves").contains("CHANGED: start → Running"));
+    assert!(ledger("an-alt-guard-changes").contains("CHANGED: ALT [MISSED]"));
 }

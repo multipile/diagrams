@@ -260,7 +260,8 @@ fn a_pair_is_written_with_each_element_under_what_holds_it() {
   actor:server [same] actor "server"
   actor:storage [same] actor "storage"
   message:client->server:read [same] message "read" actor:client → actor:server
-  fragment:0 [changed] fragment "alt" "cached" "missed"
+  fragment:0 [same] fragment "alt" "cached"
+    fragment:0:else [changed] else "missed"
     message:server->server:read cache [same] message "read cache" actor:server → actor:server (case 0)
     message:server->storage:get [same] message "get" actor:server → actor:storage (case 1)
     message:storage->server:rows [same] message "rows" actor:storage → actor:server (case 1)
@@ -387,4 +388,13 @@ fn every_element_says_what_it_shows_and_what_it_joins() {
     assert_eq!(any.label, vec!["cancel"]);
     assert_eq!(any.ends, Some(("any".into(), "state:done".into())));
     assert_eq!(find("state:open").label, vec!["Open"]);
+    // The start and an end are subjects of their own, each joining its
+    // state.
+    let start = find("start");
+    assert_eq!(start.kind, diagram_change::ElementKind::Start);
+    assert_eq!(start.ends, Some(("start".into(), "state:open".into())));
+    let end = find("end:done");
+    assert_eq!(end.kind, diagram_change::ElementKind::End);
+    assert_eq!(end.ends, Some(("state:done".into(), "end:done".into())));
+    assert!(named.iter().all(|named| named.id != "end:open"));
 }

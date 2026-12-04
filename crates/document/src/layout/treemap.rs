@@ -71,9 +71,9 @@ pub fn layout(body: &Treemap, canvas: &mut Canvas) {
     }
 
     let mut y = H as i32 + 12;
-    // Each line under the map, with what the file names that it is drawn
-    // for: the measure, the source, and the legend for nothing the file
-    // names, since a part goes in it only when it is too small.
+    // Each line under the map, with the subject it draws: the measure, the
+    // source, and none for the legend, since a part goes in it only when
+    // it is too small.
     let mut lines = vec![(
         format!("AREA: {}", body.measure.to_uppercase()),
         Some(id::MEASURE.to_string()),
@@ -86,20 +86,19 @@ pub fn layout(body: &Treemap, canvas: &mut Canvas) {
         Some(id::SOURCE.to_string()),
     ));
     let last = body.parts.len() as u32;
-    for (index, (text, owner)) in lines.into_iter().enumerate() {
-        canvas.derived(
-            format!("caption:{index}"),
-            owner,
-            Part::Caption,
-            last,
-            Shape::Text(TextShape {
-                at: Point::new(0, y),
-                width: W as i32,
-                text,
-                style: TextStyle::Eyebrow,
-                focal: false,
-            }),
-        );
+    for (index, (text, subject)) in lines.into_iter().enumerate() {
+        let shape = Shape::Text(TextShape {
+            at: Point::new(0, y),
+            width: W as i32,
+            text,
+            style: TextStyle::Eyebrow,
+            focal: false,
+        });
+        let id = format!("caption:{index}");
+        match subject {
+            Some(subject) => canvas.part_of(id, subject, Part::Caption, last, shape),
+            None => canvas.layout(id, None, Part::Legend, last, shape),
+        }
         y += 18;
     }
 }

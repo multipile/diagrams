@@ -1,11 +1,21 @@
 //! Every element a diagram file names, with its id, the subject a report
 //! names it by, and what holds it.
+//!
+//! An element here is a subject of a change: anything the file states that
+//! a change can be marked on, each said once. Most are what the file writes
+//! as a node: a box, a message, a transition. A few are a word the file
+//! writes on another, split from it since a drawing shows each apart: where
+//! a state machine starts (`start`), each state it ends in (`end:<key>`),
+//! and an alt's else case (`fragment:<n>:else`). A state renamed is changed,
+//! and its end is not; a state that comes to end is the same, and its end is
+//! added.
 
 use diagram_format::{Body, Branch, Diagram, Fragment, FragmentKind, Item, Line, Message};
 
-use crate::{Facet, Subject, id};
+use crate::{Subject, id};
 
-/// An element the file names.
+/// An element the file names: a subject a change can be marked on (see the
+/// module's doc). [`Subject`] is how a report names one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     /// Its id, as [`id`] gives it: the same in every version, but for an
@@ -18,15 +28,17 @@ pub struct Named {
     /// part's value; a line's label; a message's label; a transition's
     /// event, guard and action as `on [guard] / action`; a zone's label; a
     /// lane's name, and a process lane's badge; a column's label; a
-    /// fragment's kind (`opt`, `loop`, `alt`) and each case's guard; the
-    /// event of `any`; a treemap's measure or source. Empty for what the
-    /// file gives nothing to show, such as a line with no label.
+    /// fragment's kind (`opt`, `loop`, `alt`) and its first case's guard;
+    /// an else case's guard; the event of `any`; a treemap's measure or
+    /// source. Empty for what the file gives nothing to show, such as a
+    /// line with no label, the start or an end.
     pub label: Vec<String>,
     /// The ids of the two elements it joins, from and to, when it joins
     /// two: a line, a cycle, a message (both the same actor's for a call
     /// to itself), a transition, a process's handoff, a tree's line, and
     /// `any`, which joins every state to one: its `from` is its own id,
-    /// standing for every state.
+    /// standing for every state. The start joins its own id to the state
+    /// it starts, and an end the state it ends to its own id.
     pub ends: Option<(String, String)>,
     /// What a report names it by: an element with a key by its key, a
     /// `line` or a `cycle` by its two ends when no other line of the
@@ -34,7 +46,7 @@ pub struct Named {
     pub subject: Subject,
     /// The ids of what holds it directly, the one it is drawn inside first:
     /// a step's lane, a task's lane and then its column, the box that holds
-    /// a box, or else the zone of its tier, the fragment a message is in, a
+    /// a box, or else the zone of its tier, the fragment a message or an else case is in, a
     /// tree item's parent, the level just outside a level. A writer that
     /// nests elements nests each under the first; the rest only say what
     /// else holds it. Empty for an element nothing the file names holds.
@@ -66,6 +78,12 @@ pub enum ElementKind {
     Transition,
     /// The transition every state can make.
     Any,
+    /// Where a state machine starts.
+    Start,
+    /// Where it ends, after one state.
+    End,
+    /// An alt's second case.
+    Else,
     /// A swimlane's or a process's lane.
     Lane,
     /// A swimlane's step.
@@ -109,10 +127,6 @@ pub(crate) struct Entry {
     /// The key or the two ends it has, whether or not another element
     /// shares them, which a report may still name it by.
     pub keyed: Option<Subject>,
-    /// What it says of each [`Facet`] a layout draws apart from it, when it
-    /// says it: a state that starts or ends, an alt's second case and its
-    /// guard.
-    pub facets: Vec<(Facet, String)>,
 }
 
 /// What every item says: its name, its second line, its look and its
@@ -180,22 +194,31 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
             walk(&body.messages, None, &mut ids, &fragments, &mut all);
         }
         Body::State(body) => {
+            // Whether a state starts or ends is no part of the state: the
+            // start and each end are subjects of their own.
             for state in &body.states {
-                let said = format!("{}|{}|{}", item_said(&state.item), state.start, state.end);
-                all.item(
-                    id::state(&state.item.key),
-                    ElementKind::State,
-                    &state.item,
+                let id = id::state(&state.item.key);
+                all.item(id, ElementKind::State, &state.item, item_said(&state.item), vec![]);
+            }
+            if let Some(start) = body.states.iter().find(|state| state.start) {
+                // There is one start: what it says is which state it starts.
+                let ends = Some((id::START.to_string(), id::state(&start.item.key)));
+                let said = format!("{:?}", start.item.key);
+                all.shape(
+                    id::START.to_string(),
+                    None,
+                    ElementKind::Start,
+                    vec![],
+                    ends,
                     said,
                     vec![],
                 );
-                let facets = &mut all.entries.last_mut().unwrap().facets;
-                if state.start {
-                    facets.push((Facet::Start, String::new()));
-                }
-                if state.end {
-                    facets.push((Facet::End, String::new()));
-                }
+            }
+            for state in body.states.iter().filter(|state| state.end) {
+                // An end is there or it is not, and says nothing else.
+                let id = id::end(&state.item.key);
+                let ends = Some((id::state(&state.item.key), id.clone()));
+                all.shape(id, None, ElementKind::End, vec![], ends, String::new(), vec![]);
             }
             let ids = id::transitions(body).into_iter().zip(id::transition_bases(body));
             for (transition, (id, base)) in body.transitions.iter().zip(ids) {
@@ -376,22 +399,35 @@ fn walk(
                     .iter()
                     .find(|(f, _)| std::ptr::eq(*f, fragment))
                     .expect("an id for every fragment");
-                let guards: Vec<&str> = fragment.cases.iter().map(|case| case.guard.as_str()).collect();
-                let said = format!("{:?}|{guards:?}", fragment.kind);
+                // Its kind and its first case's guard; an else case is a
+                // subject of its own.
+                let guard = fragment
+                    .cases
+                    .first()
+                    .map(|case| case.guard.clone())
+                    .unwrap_or_default();
+                let said = format!("{:?}|{guard:?}", fragment.kind);
                 let word = match fragment.kind {
                     FragmentKind::Opt => "opt",
                     FragmentKind::Loop => "loop",
                     FragmentKind::Alt => "alt",
                 };
-                let label = std::iter::once(word.to_string())
-                    .chain(guards.iter().map(|guard| guard.to_string()))
-                    .collect();
+                let label = vec![word.to_string(), guard];
                 all.shape(id.clone(), None, ElementKind::Fragment, label, None, said, holder());
-                let entry = all.entries.last_mut().unwrap();
-                entry.named.case = case;
+                all.entries.last_mut().unwrap().named.case = case;
                 if let Some(second) = fragment.cases.get(1) {
-                    entry.facets.push((Facet::Else, String::new()));
-                    entry.facets.push((Facet::ElseGuard, second.guard.clone()));
+                    let said = format!("{:?}", second.guard);
+                    let label = vec![second.guard.clone()];
+                    let within = vec![id.clone()];
+                    all.shape(
+                        id::fragment_else(id),
+                        None,
+                        ElementKind::Else,
+                        label,
+                        None,
+                        said,
+                        within,
+                    );
                 }
                 for (n, case) in fragment.cases.iter().enumerate() {
                     walk(&case.messages, Some((id, n)), ids, fragments, all);
@@ -424,7 +460,6 @@ impl Elements {
             },
             said,
             keyed: Some(subject),
-            facets: Vec::new(),
         });
     }
 
@@ -451,7 +486,6 @@ impl Elements {
             base,
             said: line_said(line),
             keyed: Some(subject),
-            facets: Vec::new(),
         });
     }
 
@@ -479,7 +513,6 @@ impl Elements {
             },
             said,
             keyed: None,
-            facets: Vec::new(),
         });
     }
 

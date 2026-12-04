@@ -1,4 +1,4 @@
-// diff: added=0 removed=2 changed=1
+// diff: added=0 removed=3 changed=1
 diagram sequence version=1 {
   title "A read answered from the cache or storage"
   desc "The server answers from its cache when it can, and from storage when it cannot."

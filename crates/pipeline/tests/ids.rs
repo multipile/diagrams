@@ -1,14 +1,14 @@
 //! The ids of a diagram's elements are decided before it is laid out: the
-//! layout gives every element the file names the id `diagram-change` gives
-//! it, and says of every element only it makes which of those it is drawn
-//! for.
+//! layout draws every subject `diagram-change` names under its id, and says
+//! of every element it draws which subject it draws, or, for what draws
+//! none, which element it is drawn for.
 
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use common::*;
-use diagram_document::scene::{Origin, Scene, Shape};
+use diagram_document::scene::{Draws, Part, Scene, Shape};
 use diagram_pipeline::change::{self, id};
 use diagram_pipeline::format::Body;
 
@@ -50,14 +50,29 @@ fn numbered(diagram: &diagram_pipeline::Diagram) -> Vec<String> {
     }
 }
 
-/// Each element only the layout makes, by its id, with what it is drawn for.
-fn owners(scene: &Scene) -> BTreeMap<&str, Option<&str>> {
+/// What each element of `scene` that draws no subject whole draws, by its
+/// id.
+fn parts(scene: &Scene) -> BTreeMap<&str, &Draws> {
     scene
         .elements
         .iter()
-        .filter(|element| matches!(element.origin, Origin::Derived { .. }))
-        .map(|element| (element.id.as_str(), element.origin.owner()))
+        .filter(|element| element.draws != Draws::Subject)
+        .map(|element| (element.id.as_str(), &element.draws))
         .collect()
+}
+
+fn part_of(subject: &str, part: Part) -> Draws {
+    Draws::PartOf {
+        of: subject.to_string(),
+        part,
+    }
+}
+
+fn layout(of: Option<&str>, part: Part) -> Draws {
+    Draws::Layout {
+        of: of.map(String::from),
+        part,
+    }
 }
 
 #[test]
@@ -70,31 +85,37 @@ fn the_layout_gives_every_element_the_file_names_the_id_change_gives_it() {
         assert_eq!(unique.len(), ids.len(), "{}: an id given twice: {ids:?}", case.name);
 
         let scene = diagram_document::layout(&diagram);
-        let laid: BTreeSet<&str> = scene
+        let whole: BTreeSet<&str> = scene
             .elements
             .iter()
-            .filter(|element| element.origin == Origin::Named)
+            .filter(|element| element.draws == Draws::Subject)
             .map(|element| element.id.as_str())
             .collect();
-        let owned: BTreeSet<&str> = owners(&scene).into_values().flatten().collect();
-        // Every element the file names is laid out under its id, or, when
-        // the layout draws it only as something it makes, such as a
-        // treemap's measure in a caption, owns what is drawn for it.
+        let drawn: BTreeSet<&str> = scene
+            .elements
+            .iter()
+            .filter_map(|element| element.draws.subject(&element.id))
+            .collect();
+        // Every subject is drawn: under its id, or, such as a treemap's
+        // measure in a caption, only as a part.
         for id in &unique {
-            assert!(
-                laid.contains(id) || owned.contains(id),
-                "{}: {id} is named but not laid out",
-                case.name
-            );
+            assert!(drawn.contains(id), "{}: {id} is named but not drawn", case.name);
         }
-        let unnamed: Vec<&&str> = laid.difference(&unique).collect();
+        // And nothing is drawn as a subject the file does not state.
+        let unnamed: Vec<&&str> = drawn.difference(&unique).collect();
         assert!(
             unnamed.is_empty(),
-            "{}: laid out, but the file names no such element: {unnamed:?}",
+            "{}: drawn as a subject, but the file states no such one: {unnamed:?}",
             case.name
         );
-        for owner in &owned {
-            assert!(unique.contains(owner), "{}: {owner} owns but is not named", case.name);
+        for draws in parts(&scene).values() {
+            if let Draws::Layout { of: Some(of), .. } = draws {
+                assert!(
+                    unique.contains(of.as_str()),
+                    "{}: drawn for {of}, which is not named",
+                    case.name
+                );
+            }
         }
         // What repeats is laid out in the order it is numbered in, so the
         // second of two is the second the file writes.
@@ -107,7 +128,11 @@ fn the_layout_gives_every_element_the_file_names_the_id_change_gives_it() {
             .collect();
         assert_eq!(in_scene, numbered, "{}", case.name);
         // And a report names each by the subject the drawing does.
-        for element in &scene.elements {
+        for element in scene
+            .elements
+            .iter()
+            .filter(|element| whole.contains(element.id.as_str()))
+        {
             let Some(named) = named.iter().find(|named| named.id == element.id) else {
                 continue;
             };
@@ -121,54 +146,78 @@ fn the_layout_gives_every_element_the_file_names_the_id_change_gives_it() {
 }
 
 #[test]
-fn what_only_the_layout_makes_is_drawn_for_the_element_it_belongs_to() {
+fn what_draws_no_subject_whole_says_what_it_draws_or_is_drawn_for() {
     for case in all_cases() {
         let diagram = case.diagram();
         let scene = diagram_document::layout(&diagram);
-        let owners = owners(&scene);
-        let owner = |id: &str| -> Option<&str> {
-            *owners
+        let parts = parts(&scene);
+        let draws = |id: &str| -> &Draws {
+            parts
                 .get(id)
-                .unwrap_or_else(|| panic!("{}: no {id} is drawn", case.name))
+                .copied()
+                .unwrap_or_else(|| panic!("{}: no {id} is drawn as a part", case.name))
         };
         match &diagram.body {
             Body::Sequence(body) => {
                 for actor in &body.actors {
-                    let owner = owner(&format!("lifeline:{}", actor.key));
-                    assert_eq!(owner, Some(id::actor(&actor.key).as_str()), "{}", case.name);
+                    let expected = layout(Some(&id::actor(&actor.key)), Part::Lifeline);
+                    assert_eq!(draws(&format!("lifeline:{}", actor.key)), &expected, "{}", case.name);
                 }
             }
             Body::State(body) => {
-                let start = body.states.iter().find(|state| state.start).unwrap();
-                let start = id::state(&start.item.key);
-                assert_eq!(owner("start"), Some(start.as_str()), "{}", case.name);
-                assert_eq!(owner("line:start"), Some(start.as_str()), "{}", case.name);
+                assert!(
+                    !parts.contains_key(id::START),
+                    "{}: the start's dot draws it",
+                    case.name
+                );
+                assert_eq!(
+                    draws("line:start"),
+                    &part_of(id::START, Part::StartLine),
+                    "{}",
+                    case.name
+                );
                 for state in body.states.iter().filter(|state| state.end) {
-                    let state_id = id::state(&state.item.key);
-                    assert_eq!(owner(&format!("end:{}", state.item.key)), Some(state_id.as_str()));
-                    assert_eq!(owner(&format!("line:end:{}", state.item.key)), Some(state_id.as_str()));
+                    let end = id::end(&state.item.key);
+                    assert!(!parts.contains_key(end.as_str()), "{}: {end}'s dot draws it", case.name);
+                    assert_eq!(draws(&format!("line:{end}")), &part_of(&end, Part::EndLine));
                 }
+                assert_eq!(
+                    parts.len(),
+                    1 + body.states.iter().filter(|s| s.end).count(),
+                    "{}",
+                    case.name
+                );
             }
             Body::Treemap(_) => {
                 let captions: Vec<&str> = scene
                     .elements
                     .iter()
-                    .filter(|element| matches!(element.origin, Origin::Derived { .. }))
+                    .filter(|element| matches!(element.shape, Shape::Text(_)))
                     .map(|element| element.id.as_str())
                     .collect();
                 let last = captions.len() - 1;
-                assert_eq!(owner(captions[0]), Some(id::MEASURE), "{}", case.name);
-                assert_eq!(owner(captions[last]), Some(id::SOURCE), "{}", case.name);
+                assert_eq!(
+                    draws(captions[0]),
+                    &part_of(id::MEASURE, Part::Caption),
+                    "{}",
+                    case.name
+                );
+                assert_eq!(
+                    draws(captions[last]),
+                    &part_of(id::SOURCE, Part::Caption),
+                    "{}",
+                    case.name
+                );
                 for caption in &captions[1..last] {
                     assert_eq!(
-                        owner(caption),
-                        None,
+                        draws(caption),
+                        &layout(None, Part::Legend),
                         "{}: the legend is drawn for no one part",
                         case.name
                     );
                 }
             }
-            _ => assert!(owners.is_empty(), "{}: {owners:?}", case.name),
+            _ => assert!(parts.is_empty(), "{}: {parts:?}", case.name),
         }
     }
 }
@@ -217,17 +266,19 @@ diagram sequence version=1 {
             "message:b->a:ok#3",
         ]
     );
-    let owners = owners(&scene);
-    let expected: BTreeMap<&str, Option<&str>> = [
-        ("lifeline:a", Some("actor:a")),
-        ("lifeline:b", Some("actor:b")),
-        ("activation:b:0", Some("message:a->b:ask")),
-        ("activation:b:1", Some("message:a->b:ask#2")),
-        ("activation:b:2", Some("message:a->b:ask#3")),
-        ("fragment:0:else", Some("fragment:0")),
-        ("fragment:0:guard", Some("fragment:0")),
+    let parts = parts(&scene);
+    let expected: BTreeMap<&str, Draws> = [
+        ("lifeline:a", layout(Some("actor:a"), Part::Lifeline)),
+        ("lifeline:b", layout(Some("actor:b"), Part::Lifeline)),
+        ("activation:b:0", layout(Some("message:a->b:ask"), Part::Activation)),
+        ("activation:b:1", layout(Some("message:a->b:ask#2"), Part::Activation)),
+        ("activation:b:2", layout(Some("message:a->b:ask#3"), Part::Activation)),
+        ("fragment:0:guard", part_of("fragment:0:else", Part::Guard)),
     ]
     .into_iter()
     .collect();
-    assert_eq!(owners, expected);
+    let parts: BTreeMap<&str, Draws> = parts.into_iter().map(|(id, draws)| (id, draws.clone())).collect();
+    assert_eq!(parts, expected);
+    // The line between the cases draws the else case whole.
+    assert_eq!(scene.element("fragment:0:else").unwrap().draws, Draws::Subject);
 }

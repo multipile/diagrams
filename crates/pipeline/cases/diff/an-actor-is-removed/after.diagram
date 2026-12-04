@@ -1,0 +1,12 @@
+// diff: added=1 removed=3 changed=0
+diagram sequence version=1 {
+  title "A page read through a cache"
+  desc "The client asks the server for a page, and the server answers it from its own cache."
+
+  actor client "client"
+  actor server "server"
+
+  call client server "read page"
+  self server "read cache"
+  reply server client "page"
+}

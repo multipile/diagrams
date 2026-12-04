@@ -1,0 +1,13 @@
+diagram sequence version=1 {
+  title "A page read through a cache"
+  desc "The client asks the server for a page, and the server reads it from storage."
+
+  actor client "client"
+  actor server "server"
+  actor storage "storage" as=store
+
+  call client server "read page"
+  call server storage "get rows"
+  reply storage server "rows"
+  reply server client "page"
+}

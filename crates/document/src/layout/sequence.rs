@@ -77,7 +77,7 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
 
     for (i, actor) in body.actors.iter().enumerate() {
         canvas.item(id::actor(&actor.key), 0, actor, Rect::new(centers[i] - w / 2, 0, w, h));
-        canvas.derived(
+        canvas.layout(
             format!("lifeline:{}", actor.key),
             Some(id::actor(&actor.key)),
             Part::Lifeline,
@@ -113,10 +113,9 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
             }),
         );
         if let Some(divider) = frame.divider {
-            canvas.derived(
-                format!("{}:else", frame.id),
-                Some(frame.id.clone()),
-                Part::Divider,
+            let otherwise = id::fragment_else(&frame.id);
+            canvas.push(
+                otherwise.clone(),
                 step_of(divider),
                 Shape::Line(line_shape(
                     vec![Point::new(rect.x, divider), Point::new(rect.right(), divider)],
@@ -127,9 +126,9 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
                 )),
             );
             let text = format!("[{}]", frame.guards[1]).to_uppercase();
-            canvas.derived(
+            canvas.part_of(
                 format!("{}:guard", frame.id),
-                Some(frame.id.clone()),
+                otherwise,
                 Part::Guard,
                 step_of(divider),
                 Shape::Text(TextShape {
@@ -144,7 +143,7 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
     }
 
     for (n, (actor, y1, y2, call)) in bars.iter().enumerate() {
-        canvas.derived(
+        canvas.layout(
             format!("activation:{}:{n}", body.actors[*actor].key),
             Some(ids[*call].clone()),
             Part::Activation,
