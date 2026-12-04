@@ -164,12 +164,12 @@ impl Subjects {
 /// None when the first has none, as for a subject added, or for what is
 /// drawn for an element added.
 fn was<'s>(before: &'s Scene, marked: &Marked, element: &Element) -> Option<&'s Element> {
+    // Every subject a layout draws is one the marked diagram names, as the
+    // ids test holds every layout to: it pairs each with the first
+    // version's.
     let first = |id: &str| -> Option<String> {
-        if marked.names(id) {
-            marked.first(id).map(String::from)
-        } else {
-            Some(id.to_string())
-        }
+        debug_assert!(marked.names(id), "{id} is drawn, and named by no file");
+        marked.first(id).map(String::from)
     };
     match &element.draws {
         Draws::Subject => before.element(&first(&element.id)?),
