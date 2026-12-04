@@ -1,0 +1,21 @@
+// diff: added=1 removed=0 changed=0
+diagram process version=1 {
+  title "A dataset is checked and published"
+  desc "Data collects the rows, ops checks them, and data publishes the table."
+
+  column plan "Plan"
+  column gather "Gather"
+  column review "Review"
+  column ship "Ship" focal=#true
+
+  lane data "Data" badge=DAT {
+    task collect "Collect the rows" column=gather out=dataset
+    task publish "Publish the table" column=ship in=table
+  }
+  lane ops "Ops" badge=OPS {
+    task check "Check the rows" column=review in=dataset out=table
+  }
+
+  line collect check
+  line check publish
+}

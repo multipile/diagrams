@@ -1,0 +1,16 @@
+// diff: added=2 removed=0 changed=0
+diagram sequence version=1 {
+  title "A page read through a server"
+  desc "The client signs in, then asks the server for a page, which the server loads from storage."
+
+  actor client "client"
+  actor server "server"
+  actor storage "storage" as=store
+
+  call client server "sign in"
+  reply server client "token"
+  call client server "read"
+  call server storage "load"
+  reply storage server "rows"
+  reply server client "page"
+}

@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use diagram_change::id;
 use diagram_format::{Item, Swimlane};
 
 use super::{Canvas, uniform_height, uniform_width};
@@ -51,7 +52,7 @@ pub fn layout(body: &Swimlane, canvas: &mut Canvas) {
 
     for (index, lane) in body.lanes.iter().enumerate() {
         canvas.push(
-            format!("lane:{}", lane.key),
+            id::lane(&lane.key),
             0,
             Shape::Region(RegionShape {
                 key: None,
@@ -91,7 +92,8 @@ pub fn layout(body: &Swimlane, canvas: &mut Canvas) {
         );
         sides.push((out, into));
     }
-    for (index, (line, (out, into))) in body.lines.iter().zip(sides).enumerate() {
+    let ids = id::lines(&body.lines);
+    for (index, ((line, (out, into)), line_id)) in body.lines.iter().zip(sides).zip(ids).enumerate() {
         let (from, to) = (rects[line.from.as_str()], rects[line.to.as_str()]);
         let length = |rect: &Rect, side: Side| if side.vertical() { rect.w } else { rect.h };
         let start = out.point(&from, ports.offset(&line.from, out, index, length(&from, out)));
@@ -107,22 +109,12 @@ pub fn layout(body: &Swimlane, canvas: &mut Canvas) {
             _ => elbow(start, end, true, (start.y + end.y) / 2),
         };
         let column = columns[line.from.as_str()] as u32;
-        canvas.written_line(
-            format!("line:{}->{}", line.from, line.to),
-            2 * column + 2,
-            crate::geometry::simplify(points),
-            line,
-        );
+        canvas.written_line(line_id, 2 * column + 2, crate::geometry::simplify(points), line);
     }
 
     for (step, _) in &steps {
         let column = columns[step.key.as_str()] as u32;
-        canvas.item(
-            format!("step:{}", step.key),
-            2 * column + 1,
-            step,
-            rects[step.key.as_str()],
-        );
+        canvas.item(id::step(&step.key), 2 * column + 1, step, rects[step.key.as_str()]);
     }
 }
 

@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use diagram_change::id;
 use diagram_format::{ArchBox, Architecture, Flow, Item};
 
 use super::channel::{Turn, channel_order, fits, wanted};
@@ -135,7 +136,7 @@ pub fn layout(body: &Architecture, canvas: &mut Canvas) {
             let inner = tier_rects[index].grow(ZONE_PAD);
             let rect = Rect::new(inner.x, inner.y - ZONE_LABEL, inner.w, inner.h + ZONE_LABEL);
             canvas.push(
-                format!("zone:{index}"),
+                id::zone(index),
                 2 * index as u32,
                 Shape::Region(RegionShape {
                     key: None,
@@ -346,24 +347,19 @@ pub fn layout(body: &Architecture, canvas: &mut Canvas) {
         }
     };
 
-    for ((line, route), others) in body.lines.iter().zip(routes).zip(&passed) {
+    let ids = id::lines(&body.lines);
+    for (((line, route), others), line_id) in body.lines.iter().zip(routes).zip(&passed).zip(ids) {
         let tier = tier_of[line.from.as_str()].max(tier_of[line.to.as_str()]);
-        canvas.line_past(
-            format!("line:{}->{}", line.from, line.to),
-            2 * tier as u32 + 1,
-            simplify(route),
-            line,
-            others,
-        );
+        canvas.line_past(line_id, 2 * tier as u32 + 1, simplify(route), line, others);
     }
 
     for held in &body.boxes {
         let step = 2 * tier_of[held.item.key.as_str()] as u32;
         let mut shape = item_box(&held.item, rects[held.item.key.as_str()]);
         shape.top = !held.holds.is_empty();
-        canvas.push(format!("box:{}", held.item.key), step, Shape::Box(shape));
+        canvas.push(id::boxed(&held.item.key), step, Shape::Box(shape));
         for inner in &held.holds {
-            canvas.item(format!("box:{}", inner.key), step, inner, rects[inner.key.as_str()]);
+            canvas.item(id::boxed(&inner.key), step, inner, rects[inner.key.as_str()]);
         }
     }
 }

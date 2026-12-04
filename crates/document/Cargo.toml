@@ -10,3 +10,4 @@ publish.workspace = true
 
 [dependencies]
 diagram-format.workspace = true
+diagram-change.workspace = true

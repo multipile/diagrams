@@ -1,0 +1,15 @@
+diagram architecture version=1 {
+  title "A web app and its API"
+  desc "The web app calls the API, which reads the database inside the cloud."
+  flow right
+
+  box web "web app" as=input
+  box api "api" focal=#true
+  box db "database" as=store
+
+  tier web
+  tier api db zone="cloud" trust=#true
+
+  line web api label="calls" focal=#true
+  line api db label="reads"
+}

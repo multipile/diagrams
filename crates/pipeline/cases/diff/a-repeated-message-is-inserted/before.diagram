@@ -1,0 +1,11 @@
+diagram sequence version=1 {
+  title "A client asks a server twice"
+  desc "The client greets the server, asks it, and is answered."
+
+  actor client "client"
+  actor server "server"
+
+  call client server "hello"
+  call client server "ask"
+  reply server client "ok"
+}

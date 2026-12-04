@@ -4,7 +4,10 @@
 //! for a dependency diagram, lanes and columns for a process, a row of
 //! lifelines for a sequence. The diagram never says where anything goes.
 //! Each layout draws on a [`Canvas`] from the top left, and the canvas
-//! makes room for the heading and the note when it is done.
+//! makes room for the heading and the note when it is done. Every subject
+//! the file states takes its id from `diagram_change::id`, and every element
+//! says which subject it draws, or, when it draws none, what it is drawn
+//! for ([`Draws`](crate::scene::Draws)).
 
 mod architecture;
 mod channel;
@@ -54,21 +57,30 @@ pub struct Canvas {
 }
 
 impl Canvas {
-    /// Places a shape. A second element with the same id is given `#2`.
+    /// Places a shape that draws a subject whole, by the subject's id as
+    /// `diagram_change::id` gives it. No two are the same:
+    /// `diagram_format::read` refuses a key given twice, and the change
+    /// pile numbers what repeats.
     pub fn push(&mut self, id: impl Into<String>, step: u32, shape: Shape) {
-        let id = id.into();
-        let mut unique = id.clone();
-        let mut n = 2;
-        while !self.ids.insert(unique.clone()) {
-            unique = format!("{id}#{n}");
-            n += 1;
-        }
-        self.elements.push(Element {
-            id: unique,
-            step,
-            status: Status::Same,
-            shape,
-        });
+        self.place(id.into(), Draws::Subject, step, shape);
+    }
+
+    /// Places a shape that draws `part` of the subject of a change with
+    /// the id `of`, which another shape may draw whole.
+    pub fn part_of(&mut self, id: impl Into<String>, of: String, part: Part, step: u32, shape: Shape) {
+        self.place(id.into(), Draws::PartOf { of, part }, step, shape);
+    }
+
+    /// Places a shape only the layout draws, as `part` of the element the
+    /// file names with the id `of`, or of none. It draws no subject.
+    pub fn layout(&mut self, id: impl Into<String>, of: Option<String>, part: Part, step: u32, shape: Shape) {
+        self.place(id.into(), Draws::Layout { of, part }, step, shape);
+    }
+
+    fn place(&mut self, id: String, draws: Draws, step: u32, shape: Shape) {
+        let new = self.ids.insert(id.clone());
+        debug_assert!(new, "two elements with the id {id}");
+        self.elements.push(Element { id, step, draws, shape });
     }
 
     /// A box for an item.

@@ -1,10 +1,11 @@
 //! A diagram laid out: every element placed, with nothing left to decide but
 //! how it looks.
 //!
-//! A layout makes a scene from a diagram, and the HTML writer draws it. Each
-//! element has an id that stays the same between two versions of a diagram
-//! (`box:cli`, `line:cli->storage`), so two scenes can be compared element
-//! by element.
+//! A layout makes a scene from a diagram, and it is painted into a
+//! document. Each element has an id that stays the same between two
+//! versions of a diagram (`box:cli`, `line:cli->storage`), so two scenes
+//! can be compared element by element. A scene knows nothing of a change:
+//! how each element changed is carried beside it only in a diff.
 
 use diagram_format::Look;
 
@@ -74,17 +75,6 @@ impl Rect {
     }
 }
 
-/// How an element changed between two versions of a diagram, as a report
-/// says it did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Status {
-    #[default]
-    Same,
-    Added,
-    Removed,
-    Changed,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scene {
     pub width: i32,
@@ -100,27 +90,73 @@ impl Scene {
         self.elements.iter().find(|element| element.id == id)
     }
 
-    /// How many elements a report names by `subject`.
-    pub fn count(&self, subject: &crate::Subject) -> usize {
-        self.elements
-            .iter()
-            .filter(|element| element.shape.subject().as_ref() == Some(subject))
-            .count()
-    }
-
     /// The last step of the reveal, for its timing.
     pub fn last_step(&self) -> u32 {
         self.elements.iter().map(|element| element.step).max().unwrap_or(0)
     }
 }
 
+/// What an element of a scene draws: the subject of a change it is marked
+/// as, if any, and of what, for the layout, so that of two versions the
+/// element drawn as the same is the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Draws {
+    /// A subject of a change whole, under its own id: an element the file names, such as a
+    /// box, or what it states on another, such as a state's end.
+    Subject,
+    /// A part of the subject of a change with the id `of`, which another
+    /// element may draw whole, such as the line into an end's dot. It is
+    /// marked as that subject is.
+    PartOf { of: String, part: Part },
+    /// What only the layout draws, for the element the file names with the
+    /// id `of`, or for none, such as a lifeline or a treemap's legend. It is
+    /// no subject and never marked: `of` only says what it moves with.
+    Layout { of: Option<String>, part: Part },
+}
+
+/// What an element that draws no subject whole is, of what it is drawn
+/// for: of two versions, the element drawn as the same part of the same
+/// element is the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// An actor's lifeline.
+    Lifeline,
+    /// The bar on a lifeline from a call to its reply, of the call.
+    Activation,
+    /// The guard of an alt's else case, under the line between its cases.
+    Guard,
+    /// The line from the start's dot into the state it starts.
+    StartLine,
+    /// The line from a state into its end's dot.
+    EndLine,
+    /// A line under a treemap that says its measure or its source.
+    Caption,
+    /// The line under a treemap that names the parts too small for their
+    /// names, drawn for no one part.
+    Legend,
+}
+
+impl Draws {
+    /// The id of the subject of a change it is marked as, given its own id: none for
+    /// what only the layout draws.
+    pub fn subject<'e>(&'e self, id: &'e str) -> Option<&'e str> {
+        match self {
+            Draws::Subject => Some(id),
+            Draws::PartOf { of, .. } => Some(of),
+            Draws::Layout { .. } => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Element {
-    /// The same in every version of the diagram, for the same element.
+    /// The same in every version of the diagram, for the same element, but
+    /// for the few the file names only by their place.
     pub id: String,
     /// When it appears in a reveal: elements of one step appear together.
     pub step: u32,
-    pub status: Status,
+    /// The subject of a change it is marked as, if any.
+    pub draws: Draws,
     pub shape: Shape,
 }
 
@@ -179,18 +215,6 @@ impl Shape {
             ),
             Shape::Text(shape) => format!("text|{}|{:?}", shape.text, shape.style),
             Shape::Dot(shape) => format!("dot|{}", shape.ring),
-        }
-    }
-
-    /// What a report names the shape by: the key the file names an
-    /// element by, or the keys of the two elements a line joins. None for a
-    /// shape the file names by no key, which a report names by its id.
-    pub fn subject(&self) -> Option<crate::Subject> {
-        match self {
-            Shape::Box(shape) => shape.key.clone().map(crate::Subject::Element),
-            Shape::Region(shape) => shape.key.clone().map(crate::Subject::Element),
-            Shape::Line(shape) => shape.ends.clone().map(|(from, to)| crate::Subject::Line { from, to }),
-            _ => None,
         }
     }
 
@@ -376,4 +400,7 @@ pub struct DotShape {
     pub center: Point,
     /// A ringed dot, where a state machine ends; a filled one, where it starts.
     pub ring: bool,
+    /// The name of the state it starts or ends, which the ledger calls it
+    /// by. It draws nothing.
+    pub state: String,
 }

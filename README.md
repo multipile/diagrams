@@ -25,11 +25,14 @@ diagram dependency version=1 {
 ```
 .diagram ─ format ─▶ diagram ─ document ─▶ document ─┬─ html   ─▶ a page, or an element to embed
                                                      └─ render ─▶ takumi's nodes ─▶ PNG, WebP, GIF, APNG
+
+two diagrams ─ change ─▶ a marked diagram ─ document ─▶ the document of the change
 ```
 
 | Step | Crate | What it does |
 | --- | --- | --- |
 | Read | [`diagram-format`](crates/format) | Reads a `.diagram` file into a diagram, by the version of the format it says, and holds it to the rules every diagram and its type are held to. A file that breaks one is refused with every finding, each at its line and column, with what fixes it. It keeps the file's metadata as written, and never reads it. |
+| Compare | [`diagram-change`](crates/change) | Decides what changed between two versions of a diagram from what each file says, before anything is laid out, and tells it as a report of what was added, removed and changed: each element named by its key, each line by the keys of its two ends, and anything else by its id, which it gives every element a file names, the same in every version but for the few named only by their place. A marked diagram, a diagram with how each element changed, is what `diagram-document` draws. |
 | Document | [`diagram-document`](crates/document) | Lays the diagram out by its type's rules, and paints it into its complete document: every node placed and styled down to its colours, borders and fonts, lines drawn as boxes, and every animation (a reveal, or the diff of two versions) a track of keyframes. It hints where the file's own choice draws worse than another would. |
 | Page | [`diagram-html`](crates/html) | Writes the document as HTML that loads and runs nothing: a whole page, or one element to embed. Each node is a `<div>` with its style inline, and each track CSS keyframes. |
 | Picture | [`diagram-render`](crates/render) | Builds the document as takumi's nodes, property by property, and renders it to PNG or WebP, or frame by frame to an animated GIF, WebP or APNG. Takumi parses no HTML, SVG or CSS. |
@@ -90,7 +93,7 @@ Only what makes metadata unreadable is refused: `meta-invalid` for a name that i
 
 A reader gets metadata with where it is written. For a string, it also gets where each of the string's lines starts in the file, so a host that keeps a small language in a string (in a raw string, `#"…"#`, or a multi-line one, `#"""…"""#`) can report a mistake at its line and column in the `.diagram` file.
 
-A page writes each property of an element or a line on that element's `<div>`, as `data-<owner>-<key>="<value>"`: `data-docs-page="storage.md"`. A `meta` node is not written to the page, and no metadata changes a picture. Metadata is no part of a comparison either: two versions are compared by what is drawn, so an element whose metadata alone changed is not reported. A host that finds in its own metadata that an element now stands for something else reports it as changed, and it is drawn as changed.
+A page writes each property of an element or a line on that element's `<div>`, as `data-<owner>-<key>="<value>"`: `data-docs-page="storage.md"`. A `meta` node is not written to the page, and no metadata changes a picture. Metadata is no part of a comparison either: two versions are compared by what their files say but metadata, so an element whose metadata alone changed is not reported. A host that finds in its own metadata that an element now stands for something else reports it as changed, and it is drawn as changed.
 
 ## Use it
 
@@ -119,7 +122,7 @@ my.diagram: architecture, read
 nix run github:multipile/diagrams -- render my.diagram -o my.png --changed 'storage,cli->storage'
 ```
 
-`diff --changed <keys>` takes the same list, and adds those to what is drawn differently.
+`diff --changed <keys>` takes the same list, and adds those to what the two files say changed.
 
 ### From Rust
 
@@ -147,7 +150,7 @@ Two versions are compared, and the comparison drawn, in two steps, so that the h
 ```rust
 use diagram_document::Subject;
 
-// What is drawn differently, as plain data: `added`, `removed` and `changed`.
+// What the two files say differently, as plain data: `added`, `removed` and `changed`.
 let mut report = diagram_document::compare(&before, &after)?;
 // The host's own decision: this box is drawn the same, and stands for something else.
 report.change(Subject::element("storage"));
@@ -156,7 +159,26 @@ report.change(Subject::line("cli", "storage"));
 let document = diagram_document::diff_document(&before, &after, &report, false)?;
 ```
 
-A report names an element by its key (`Subject::Element`), a line by the keys of its two ends (`Subject::Line`), and anything a file names by no key, such as a lane or a message, by the id its layout gives it (`Subject::Shape`). The drawing decides nothing: an element the report does not list is drawn as unchanged, though the two versions draw it differently, and one it lists as changed is marked, though they draw it the same.
+A report names an element by its key (`Subject::Element`), a line by the keys of its two ends (`Subject::Line`), and anything a file names by no key, such as a lane or a message, by the id `diagram-change` gives it (`Subject::Shape`). Added and changed name elements of the second version, and removed the first's. The drawing decides nothing: an element the report does not list is drawn as unchanged, though the two versions draw it differently, and one it lists as changed is marked, though they draw it the same. Each element drawn is marked as the subject of a change it draws, by the rule [below](#what-counts-as-a-change): the start and each end are subjects of their own, which a report names by id (`Subject::shape("start")`, `Subject::shape("end:done")`), so marking a state marks neither. What draws no subject, such as an actor's lifeline, is never marked.
+
+### What counts as a change
+
+`compare` decides from the two files, before anything is laid out. What it compares are subjects: anything a file states that a change can be marked on, each once. Most are what the file writes as a node, such as a box, a message or a transition. A few are a word written on another, and a subject of their own because a drawing shows them apart: where a state machine starts (`start`), each state it ends in (`end:<key>`), and an alt's else case (`fragment:<n>:else`). A subject is added when only the second version states it, removed when only the first does, and changed when anything the file says of it differs, but for where it stands (a tier, a rank, a lane, a row, a column, or its place in an order) and its metadata. What the layout makes of a file is no part of it: a box drawn with how many depend on it, or as a store because it depends on nothing, a part's share and its short name, a lane's badge on its tasks, a column's number, a label in capitals, a line's colour from the focus of its ends. [`diagram-change`](crates/change/src/compare.rs) lists, for each type, what is compared and what is where an element stands.
+
+A few elements are named by their place: a zone by its tier, a fragment by its place among the fragments, a nested level by its depth. Inserting one before another marks the later ones changed, and the last added. Elements that repeat an id, such as one message sent twice, are lined up in the order written before any is marked, so that the one inserted is the one marked.
+
+So, by the rule:
+
+- A box is not marked when lines are added into or out of it, though it is drawn with how many depend on it, or no longer as a store.
+- A part of a treemap is not marked when another part's value moves its share, its short name or the legend.
+- A lane's badge marks the lane, not its tasks; a column inserted marks only itself, not the columns numbered on after it; a task's focus marks the task, not its lines.
+- A label written in other capitals, a focal line now a link, and a box now written `as=store` though it was drawn as one, are marked: the file says something else, though the drawing is the same.
+- The start and each end are subjects apart from their states. Moving the start marks the start, its dot and its line, and neither state. A state that comes to end is not marked, and its end, the ringed dot and the line to it, is added; a renamed state marks the state, and not its end.
+- An alt's else case is a subject apart from the fragment: its guard changed marks it, the line between the cases and the guard under it, and not the fragment.
+- Each element drawn is marked as the subject it draws, and a subject is counted and listed once, whatever draws it: a treemap's measure, drawn only as a caption, is marked there. What draws no subject is never marked: an actor's lifeline, the bar of a call answered, and a treemap's legend. A renamed actor marks the actor and not its lifeline, and a call added is marked, not the bar it opens.
+- What the file says of the whole diagram, its title, description, note and flow, is no element's, and is never marked.
+
+Each is held by a pair in [`cases/diff/`](crates/pipeline/cases/diff).
 
 `diagram_document::changed_document(&read.diagram, &report)` draws one diagram with what a report says marked, for a diagram whose file did not change though what it shows did.
 
@@ -209,7 +231,7 @@ nix flake check     # build, every test, clippy, rustfmt and the cases as data, 
 cargo test          # the same tests
 ```
 
-The end-to-end tests keep what they make in `target/tmp/e2e/`: each case's page, picture, reveal and diff, to look at.
+The end-to-end tests keep what they make in `target/tmp/e2e/`: each case's page, picture, reveal and diff, to look at. `diagram-change`'s own test writes each case and each pair in `target/tmp/e2e/outline/` as a plain outline, every element with its kind, what it shows, what it joins and how it changed, under what holds it, from the file alone, as a writer that lays nothing out would.
 
 CI runs `nix flake check` on every pull request ([`check`](.github/workflows/check.yml)). A second workflow, [`test diagrams`](.github/workflows/test-diagrams.yml), renders every case as a picture and every pair as its diff, and shows them in the pull request's description, between `<!-- test-diagrams -->` and `<!-- /test-diagrams -->`, with each picture no run had stored before marked new. It stores each picture on the `assets/test-diagrams` branch, named by the SHA-256 of its bytes, so a picture is stored once. A pull request from a fork has a read-only token: its pictures are rendered, and not shown.
 

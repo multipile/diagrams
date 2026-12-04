@@ -7,6 +7,11 @@ title = "reads a diagram file with, as its first step"
 
 [[edges]]
 type = "relies-on"
+target = "@change"
+title = "compares two versions of a diagram, and tells the change with the report of"
+
+[[edges]]
+type = "relies-on"
 target = "@document"
 title = "paints the diagram into a document with"
 

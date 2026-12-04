@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use diagram_change::id;
 use diagram_format::{Dependency, Flow, Item, Look, rules};
 
 use super::channel::{Turn, channel_order, fits, wanted};
@@ -107,7 +108,7 @@ pub fn layout(body: &Dependency, canvas: &mut Canvas) {
         if !depends && item.look == Look::Plain {
             shape.look = Look::Store;
         }
-        canvas.push(format!("box:{}", item.key), 2 * rank, Shape::Box(shape));
+        canvas.push(id::boxed(&item.key), 2 * rank, Shape::Box(shape));
     }
 
     // Each line crosses in the channel after the box it leaves, or in the
@@ -213,14 +214,9 @@ pub fn layout(body: &Dependency, canvas: &mut Canvas) {
             break routes;
         }
     };
-    for (line, points) in body.lines.iter().zip(routes) {
+    for ((line, points), line_id) in body.lines.iter().zip(routes).zip(id::lines(&body.lines)) {
         let rank = ranks.get(&line.to).copied().unwrap_or(1) as u32;
-        canvas.written_line(
-            format!("line:{}->{}", line.from, line.to),
-            (2 * rank).saturating_sub(1),
-            simplify(points),
-            line,
-        );
+        canvas.written_line(line_id, (2 * rank).saturating_sub(1), simplify(points), line);
     }
 
     if let Some(cycle) = &body.cycle {
@@ -246,7 +242,7 @@ pub fn layout(body: &Dependency, canvas: &mut Canvas) {
         let mut shape = line_shape(points, Head::Arrow, false, Tone::Accent, Some("cycle"));
         shape.ends = Some((cycle.from.clone(), cycle.to.clone()));
         shape.meta = metadata(&cycle.meta);
-        canvas.push(format!("cycle:{}->{}", cycle.from, cycle.to), last, Shape::Line(shape));
+        canvas.push(id::cycle(cycle), last, Shape::Line(shape));
     }
 }
 

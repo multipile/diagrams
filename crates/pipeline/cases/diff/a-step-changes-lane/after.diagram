@@ -1,0 +1,16 @@
+// diff: added=0 removed=0 changed=0
+diagram swimlane version=1 {
+  title "A change reaches main"
+  desc "The author pushes, the reviewer approves, and the reviewer merges."
+
+  lane author "Author" {
+    step push "Push"
+  }
+  lane reviewer "Reviewer" {
+    step approve "Approve"
+    step merge "Merge"
+  }
+
+  line push approve
+  line approve merge
+}

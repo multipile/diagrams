@@ -7,6 +7,10 @@
 //! writer only translates a document: `diagram-html` into a page, and
 //! `diagram-render` into takumi's nodes, so both draw the same thing.
 //!
+//! What changed between two versions is decided before any of this, from
+//! the files ([`compare`]), and comes as a [`Marked`] diagram, which
+//! [`marked_document`] draws: a layout never decides a change.
+//!
 //! ```
 //! let read = diagram_format::read(r#"
 //! diagram dependency version=1 {
@@ -34,7 +38,8 @@ pub mod theme;
 
 use diagram_format::Diagram;
 
-pub use diff::{Diff, Report, Subject};
+pub use diagram_change::{Report, Status, Subject};
+pub use diff::Diff;
 pub use document::Document;
 pub use hint::{Hint, hints};
 pub use layout::layout;
@@ -56,69 +61,22 @@ pub fn document(diagram: &Diagram, animation: Animation) -> Document {
     paint::document(&layout(diagram), animation)
 }
 
-/// Why two diagrams cannot be drawn as one diff.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DiffError {
-    /// They are of different types, so no element of one is an element of
-    /// the other.
-    KindsDiffer { before: &'static str, after: &'static str },
-}
+/// What changed between two versions of a diagram, decided from what each
+/// file says, before anything is laid out: [`diagram_change::compare`],
+/// which says what counts as a change.
+pub use diagram_change::{DiffError, Marked, compare};
 
-impl std::fmt::Display for DiffError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DiffError::KindsDiffer { before, after } => write!(
-                f,
-                "a {before} diagram cannot be compared with a {after} diagram: draw each on its own"
-            ),
-        }
+/// The document of a marked diagram. A plain one is the diagram's own
+/// document, still or revealed as `animated` says. A comparison draws
+/// exactly what its marks say, as [`diff_document`] does.
+pub fn marked_document(marked: &Marked, animated: bool) -> Document {
+    if !marked.is_comparison() {
+        let animation = if animated { Animation::Reveal } else { Animation::None };
+        return document(marked.diagram(), animation);
     }
-}
-
-impl std::error::Error for DiffError {}
-
-fn same_kind(before: &Diagram, after: &Diagram) -> Result<(), DiffError> {
-    if before.kind() == after.kind() {
-        return Ok(());
-    }
-    Err(DiffError::KindsDiffer {
-        before: before.kind().word(),
-        after: after.kind().word(),
-    })
-}
-
-/// What is drawn differently between two versions of a diagram, for its
-/// caller to decide with: each element by its key, each line by the keys
-/// of its two ends, and what the file names by no key by its id, as
-/// [`Subject`] says. An element is added when the second version alone
-/// has it, removed when the first alone has it, and changed when both have
-/// it and draw it differently: another name, look or label. Where it is
-/// drawn is no difference, and neither is its metadata, which is no part
-/// of the comparison.
-///
-/// The report decides nothing. A caller may pass it to [`diff_document`]
-/// as it is, or change it first: add what it holds changed though it is
-/// drawn the same, or take out what it holds unchanged.
-///
-/// ```
-/// use diagram_document::Subject;
-/// let read = |boxes: &str| {
-///     let source = format!("diagram dependency version=1 {{\n title \"t\"\n desc \"d\"\n{boxes}\n}}");
-///     diagram_format::read(&source).unwrap().diagram
-/// };
-/// let before = read("box cli\nbox storage\nline cli storage");
-/// let after = read("box cli \"the cli\"\nbox storage\nbox docs\nline cli storage");
-/// let mut report = diagram_document::compare(&before, &after).unwrap();
-/// assert_eq!(report.added, vec![Subject::element("docs")]);
-/// assert_eq!(report.changed, vec![Subject::element("cli")]);
-/// // The caller holds that the line changed too, though it is drawn the same.
-/// report.change(Subject::line("cli", "storage"));
-/// let document = diagram_document::diff_document(&before, &after, &report, false).unwrap();
-/// assert_eq!(document.changes.unwrap().changed, 2);
-/// ```
-pub fn compare(before: &Diagram, after: &Diagram) -> Result<Report, DiffError> {
-    same_kind(before, after)?;
-    Ok(diff::compare(&layout(before), &layout(after)))
+    let before = marked.before().expect("a comparison has a first version");
+    let diff = diff::diff(&layout(before), &layout(marked.diagram()), marked);
+    paint::diff_document(&diff, animated)
 }
 
 /// The document of two versions of a diagram, which draws exactly what
@@ -135,27 +93,39 @@ pub fn compare(before: &Diagram, after: &Diagram) -> Result<Report, DiffError> {
 /// and, still, only where it muddles nothing of the second version: a box
 /// that covers one of its elements, a line that runs beside one of its
 /// lines or leads to a box left out, is only listed.
-/// [`compare`] gives the report of what is drawn differently.
+/// What the report names added or changed is of the second version, and
+/// what it names removed of the first. Each element drawn is marked as the
+/// subject of a change it draws: a state's end dot and its line as the end.
+/// The start and each end are subjects apart from their states, which a
+/// report names by id (`Subject::shape("start")`,
+/// `Subject::shape("end:done")`): a report that marks a state marks
+/// neither. What draws no subject, such as a lifeline, is never marked; a
+/// removed actor's lifeline fades with it, unmarked.
+/// [`compare`] gives the report of what the files say differently.
 pub fn diff_document(
     before: &Diagram,
     after: &Diagram,
     report: &Report,
     animated: bool,
 ) -> Result<Document, DiffError> {
-    same_kind(before, after)?;
-    let diff = diff::diff(&layout(before), &layout(after), report);
-    Ok(paint::diff_document(&diff, animated))
+    let marked = Marked::from_report(before.clone(), after.clone(), report.clone())?;
+    Ok(marked_document(&marked, animated))
 }
 
 /// A diagram's document with what `report` says marked: the diagram
 /// compared with itself, as [`diff_document`] draws it, still. Each element
-/// and each line the report lists is outlined and badged, and listed under
-/// the diagram.
+/// and each line the report lists as added or changed is outlined and
+/// badged, and listed under the diagram. What it lists as removed marks
+/// nothing: removed marks only what a first version alone has, and here
+/// the first version is the diagram itself. A state's start and end are
+/// subjects of their own, named by id (`Subject::shape("end:done")`), so
+/// marking a state does not mark its end.
 ///
 /// This is how a review shows a diagram whose own file a change did not
 /// touch, though it touched what the diagram shows. What makes an element
 /// changed is its caller's to say: the diagram knows only its keys.
 pub fn changed_document(diagram: &Diagram, report: &Report) -> Document {
-    let scene = layout(diagram);
-    paint::diff_document(&diff::diff(&scene, &scene, report), false)
+    let marked =
+        Marked::from_report(diagram.clone(), diagram.clone(), report.clone()).expect("a diagram is of its own type");
+    marked_document(&marked, false)
 }

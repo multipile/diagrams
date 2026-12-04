@@ -42,7 +42,8 @@ pub struct Document {
     pub desc: String,
     /// How long its animation runs; 0 when it does not move.
     pub duration_ms: u32,
-    /// What a diff changed, when the document is a diff.
+    /// What a diff changed, when the document is a diff, and none when it
+    /// is not: a diff that changed nothing says so, with every count 0.
     pub changes: Option<Changes>,
     /// Drawn in order: a later node over an earlier one.
     pub nodes: Vec<Node>,
@@ -61,7 +62,8 @@ pub struct Changes {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
     /// The element of the scene it draws, the same in every version of the
-    /// diagram: `box:cli`.
+    /// diagram but for the few the file names only by their place:
+    /// `box:cli`.
     pub id: Option<String>,
     /// The key of the element it draws, when the file names the element by
     /// one: a box, a state, a level.

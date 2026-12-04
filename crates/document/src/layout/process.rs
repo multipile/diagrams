@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use diagram_change::id;
 use diagram_format::{LineKind, Process};
 
 use super::{Canvas, item_box};
@@ -61,7 +62,7 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
     for (index, column) in body.columns.iter().enumerate() {
         let x = column_x[column.key.as_str()] - GAP_COLUMN / 4;
         canvas.push(
-            format!("column:{}", column.key),
+            id::column(&column.key),
             0,
             Shape::Region(RegionShape {
                 key: None,
@@ -77,7 +78,7 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
     }
     for (index, lane) in body.lanes.iter().enumerate() {
         canvas.push(
-            format!("lane:{}", lane.key),
+            id::lane(&lane.key),
             0,
             Shape::Region(RegionShape {
                 key: None,
@@ -109,7 +110,7 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
         .map(|(task, _)| task.item.key.as_str())
         .collect();
     let mut slots: BTreeMap<i32, i32> = BTreeMap::new();
-    for line in &body.lines {
+    for (line, line_id) in body.lines.iter().zip(id::handoffs(body)) {
         let ((from, from_lane), (to, to_lane)) = (rects[line.from.as_str()], rects[line.to.as_str()]);
         let start = Point::new(from.right(), from.cy());
         let slot = slots.entry(from.right()).or_default();
@@ -159,7 +160,7 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
             .map_or(0, |task| column_index[task.column.as_str()]);
         let accent = focal.contains(&line.from.as_str()) || focal.contains(&line.to.as_str());
         canvas.line(
-            format!("line:{}->{}", line.from, line.to),
+            line_id,
             2 * column + 2,
             crate::geometry::simplify(points),
             if line.trigger {
@@ -184,7 +185,7 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
             (None, None) => Vec::new(),
         };
         canvas.push(
-            format!("task:{}", task.item.key),
+            id::task(&task.item.key),
             2 * column_index[task.column.as_str()] + 1,
             Shape::Box(shape),
         );

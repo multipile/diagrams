@@ -1,0 +1,14 @@
+diagram dependency version=1 {
+  title "How the site crates depend on one another"
+  desc "The site depends on render and fonts, and render on format."
+  note "A line points from a crate to a crate it depends on."
+
+  box site sub="crates/site"
+  box render sub="crates/render"
+  box format sub="crates/format"
+  box fonts sub="crates/fonts"
+
+  line site render
+  line render format
+  line site fonts
+}

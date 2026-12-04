@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use diagram_change::id;
 use diagram_format::{Flow, LineKind, StateMachine};
 
 use super::{Canvas, line_shape, uniform_height, uniform_width};
@@ -85,14 +86,25 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
         } else {
             Point::new(rect.cx(), rect.y - DOT)
         };
-        canvas.push("start", 0, Shape::Dot(DotShape { center, ring: false }));
+        let state = start.item.name.clone();
+        canvas.push(
+            id::START,
+            0,
+            Shape::Dot(DotShape {
+                center,
+                ring: false,
+                state,
+            }),
+        );
         let from = if right {
             Point::new(center.x + 6, center.y)
         } else {
             Point::new(center.x, center.y + 6)
         };
-        canvas.push(
-            "line:start",
+        canvas.part_of(
+            format!("line:{}", id::START),
+            id::START.to_string(),
+            Part::StartLine,
             0,
             Shape::Line(line_shape(
                 vec![from, into.point(&rect, 0)],
@@ -126,7 +138,8 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
         .unwrap_or(0);
 
     let mut straight: BTreeMap<(usize, usize), i32> = BTreeMap::new();
-    for (n, transition) in body.transitions.iter().enumerate() {
+    let ids = id::transitions(body);
+    for (n, (transition, transition_id)) in body.transitions.iter().zip(ids).enumerate() {
         let (a, b) = (index[transition.from.as_str()], index[transition.to.as_str()]);
         let (from, to) = (rects[transition.from.as_str()], rects[transition.to.as_str()]);
         let points = if let Some((_, side, track)) = arcs.iter().find(|(m, ..)| *m == n) {
@@ -150,7 +163,7 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
         };
         let label = transition.label();
         canvas.line(
-            format!("transition:{}->{}:{}", transition.from, transition.to, transition.on),
+            transition_id,
             2 * a.max(b) as u32 + 1,
             points,
             LineKind::Call,
@@ -193,18 +206,26 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
             } else {
                 Point::new(center.x, center.y - 8)
             };
-            canvas.push(
-                format!("line:end:{}", state.item.key),
+            let end = id::end(&state.item.key);
+            canvas.part_of(
+                format!("line:{end}"),
+                end.clone(),
+                Part::EndLine,
                 step + 1,
                 Shape::Line(line_shape(vec![from, to], Head::Arrow, false, Tone::Muted, None)),
             );
+            let state = state.item.name.clone();
             canvas.push(
-                format!("end:{}", state.item.key),
+                end,
                 step + 1,
-                Shape::Dot(DotShape { center, ring: true }),
+                Shape::Dot(DotShape {
+                    center,
+                    ring: true,
+                    state,
+                }),
             );
         }
-        canvas.item(format!("state:{}", state.item.key), step, &state.item, rect);
+        canvas.item(id::state(&state.item.key), step, &state.item, rect);
     }
 
     if let Some(any) = &body.from_any {
@@ -221,7 +242,7 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
             .unwrap_or(0)
             .max(if right { lowest } else { 0 });
         canvas.push(
-            "any",
+            id::ANY,
             2 * order.len() as u32,
             Shape::Text(TextShape {
                 at: Point::new(0, bottom + 32),
