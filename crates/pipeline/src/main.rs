@@ -14,9 +14,11 @@ usage:
                                                or the diagram revealed (.gif .apng, or .webp with --reveal)
   diagram diff <before> <after> -o <out>       the two versions as a page or a picture, changes marked,
                                                or the first becoming the second (.gif .apng)
-  diagram probe <file> [<after>] [-o <dir>]    what every stage holds of a diagram, or of two
-                                               versions of one, as text: one file a stage in <dir>,
-                                               or every stage printed, each under its name
+  diagram probe [<before>] <file> [-o <dir>]  what every stage holds of a diagram, or of two
+                                               versions of one, as text: one <stage>.txt a stage
+                                               in <dir>; without -o, every stage printed, each
+                                               after a line `== <stage>`. With two versions it
+                                               takes --changed as diff does
 options:
   --fps <n>       frames a second of an animation (default 25)
   --scale <n>     pixels of a picture for each pixel of the page (default 2)
@@ -220,14 +222,35 @@ fn run(args: &[String]) -> Result<(), String> {
             std::fs::write(out, bytes).map_err(|error| format!("{out}: {error}"))
         }
         "probe" => {
-            let (before, after) = match flags.files.as_slice() {
-                [after] => (None, after),
-                [before, after] => (Some(before), after),
+            if flags.reveal || flags.at.is_some() {
+                return Err(format!(
+                    "probe writes every stage, the still and the moving document among them: it takes no --reveal or --at\n\n{USAGE}"
+                ));
+            }
+            let stages = match flags.files.as_slice() {
+                [path] => {
+                    if !flags.changed.is_empty() {
+                        return Err(format!("probe takes --changed only with two versions\n\n{USAGE}"));
+                    }
+                    let source = read(path)?;
+                    diagram_pipeline::probe::probe_one(&source).map_err(|error| fail(path, error))?
+                }
+                [before, after] => {
+                    let (b, a) = (read(before)?, read(after)?);
+                    // Each version is read on its own first, so that a file
+                    // that does not read is named.
+                    diagram_pipeline::read(&b).map_err(|error| fail(before, error))?;
+                    diagram_pipeline::read(&a).map_err(|error| fail(after, error))?;
+                    let fail = |error: diagram_pipeline::Error| fail(&format!("{before} → {after}"), error);
+                    // The report the diff command would draw with.
+                    let mut report = diagram_pipeline::compare(&b, &a).map_err(fail)?;
+                    for named in &flags.changed {
+                        report.change(diagram_pipeline::subject(named));
+                    }
+                    diagram_pipeline::probe::probe_report(&b, &a, &report).map_err(fail)?
+                }
                 _ => return Err(USAGE.to_string()),
             };
-            let before_source = before.map(|path| read(path)).transpose()?;
-            let stages = diagram_pipeline::probe::probe(before_source.as_deref(), &read(after)?)
-                .map_err(|error| fail(after, error))?;
             match flags.out.as_deref() {
                 Some(dir) => {
                     std::fs::create_dir_all(dir).map_err(|error| format!("{dir}: {error}"))?;

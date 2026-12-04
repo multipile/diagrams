@@ -15,24 +15,25 @@
 
 use std::fmt::Write;
 
-use diagram_change::{Marked, Named, Status, elements};
+use diagram_change::{Marked, Named, Report, Status, Subject, elements};
 use diagram_document::diff::{self, Diff, Role};
 use diagram_document::document::{Content, Document, Node, Place};
 use diagram_document::paint::{self, Still};
 use diagram_document::scene::{Draws, Element, Scene, Shape};
+use diagram_document::{Animation, marked_document};
 use diagram_format::{
-    ArchBox, Body, Branch, Diagram, Fragment, Item, Line, Message, Meta, MetaBlock, MetaNode, MetaValue,
+    ArchBox, Body, Branch, Diagram, Format, Fragment, Item, Line, Message, Meta, MetaBlock, MetaNode, MetaValue,
 };
 
-use crate::{Error, read};
+use crate::{Error, hints, read};
 
 /// What one stage of the pipeline holds, as text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stage {
-    /// What the stage is: `diagram`, `subjects`, `scene`, `document`; for
-    /// two versions, `diagram-before`, `diagram-after`, `subjects`,
-    /// `scene-before`, `scene-after`, `diff`, `document` and
-    /// `document-animated`.
+    /// What the stage is. Of one file: `diagram`, `hints`, `subjects`,
+    /// `scene`, `document` and `document-reveal`. Of two versions:
+    /// `diagram-before`, `diagram-after`, `subjects`, `scene-before`,
+    /// `scene-after`, `diff`, `document` and `document-animated`.
     pub name: String,
     pub text: String,
 }
@@ -45,36 +46,70 @@ fn stage(name: &str, text: String) -> Stage {
 }
 
 /// Every stage of a diagram file, or of two versions of one when `before`
-/// is given: the first version, then `after`, the second.
+/// is given: the first version, then `after`, the second, compared as
+/// [`crate::compare`] compares them.
 pub fn probe(before: Option<&str>, after: &str) -> Result<Vec<Stage>, Error> {
-    let after = read(after)?.diagram;
-    let Some(before) = before else {
-        let marked = Marked::plain(after.clone());
-        let scene = diagram_document::layout(&after);
-        let document = diagram_document::document(&after, diagram_document::Animation::None);
-        return Ok(vec![
-            stage("diagram", diagram(&after)),
-            stage("subjects", subjects(&marked)),
-            stage("scene", scene_text(&scene)),
-            stage("document", document_text(&document)),
-        ]);
-    };
-    let before = read(before)?.diagram;
-    let marked = Marked::compare(before.clone(), after.clone())?;
-    let (scene_before, scene_after) = (diagram_document::layout(&before), diagram_document::layout(&after));
-    let diff = diff::diff(&scene_before, &scene_after, &marked);
-    let still = paint::diff_document(&diff, false);
-    let animated = paint::diff_document(&diff, true);
+    match before {
+        None => probe_one(after),
+        Some(before) => {
+            let report = crate::compare(before, after)?;
+            probe_report(before, after, &report)
+        }
+    }
+}
+
+/// Every stage of one diagram file.
+pub fn probe_one(source: &str) -> Result<Vec<Stage>, Error> {
+    let read = read(source)?;
+    let marked = Marked::plain(read.diagram.clone());
+    let scene = diagram_document::layout(&read.diagram);
     Ok(vec![
-        stage("diagram-before", diagram(&before)),
-        stage("diagram-after", diagram(&after)),
+        stage("diagram", diagram(&read.diagram, &read.format)),
+        stage("hints", hints_text(&hints(source)?)),
+        stage("subjects", subjects(&marked)),
+        stage("scene", scene_text(&scene)),
+        stage("document", document_text(&marked_document(&marked, false))),
+        stage(
+            "document-reveal",
+            animated_text(&diagram_document::document(&read.diagram, Animation::Reveal)),
+        ),
+    ])
+}
+
+/// Every stage of two versions of a diagram file, drawn with `report`, as
+/// [`crate::diff_document`] draws them: the report a comparison gives, or
+/// one its caller changed.
+pub fn probe_report(before: &str, after: &str, report: &Report) -> Result<Vec<Stage>, Error> {
+    let (before, after) = (read(before)?, read(after)?);
+    let marked = Marked::from_report(before.diagram.clone(), after.diagram.clone(), report.clone())?;
+    let (scene_before, scene_after) = (
+        diagram_document::layout(&before.diagram),
+        diagram_document::layout(&after.diagram),
+    );
+    let diff = diff::diff(&scene_before, &scene_after, &marked);
+    Ok(vec![
+        stage("diagram-before", diagram(&before.diagram, &before.format)),
+        stage("diagram-after", diagram(&after.diagram, &after.format)),
         stage("subjects", subjects(&marked)),
         stage("scene-before", scene_text(&scene_before)),
         stage("scene-after", scene_text(&scene_after)),
         stage("diff", diff_text(&diff)),
-        stage("document", document_text(&still)),
-        stage("document-animated", animated_text(&animated)),
+        stage("document", document_text(&marked_document(&marked, false))),
+        stage("document-animated", animated_text(&marked_document(&marked, true))),
     ])
+}
+
+/// The diff a probe of two versions writes, for a test to hold the
+/// documents it writes to: the same as [`marked_document`] paints.
+pub fn diff_of(before: &str, after: &str, report: &Report) -> Result<(Marked, Diff), Error> {
+    let (before, after) = (read(before)?, read(after)?);
+    let marked = Marked::from_report(before.diagram.clone(), after.diagram.clone(), report.clone())?;
+    let diff = diff::diff(
+        &diagram_document::layout(&before.diagram),
+        &diagram_document::layout(&after.diagram),
+        &marked,
+    );
+    Ok((marked, diff))
 }
 
 // --- What the file said -------------------------------------------------
@@ -180,10 +215,11 @@ fn branch(out: &mut String, depth: usize, branch: &Branch) {
 /// What the file said, as `diagram-format` read it: every element with
 /// what was written of it, its metadata marked `meta`. Where each was
 /// written is left out.
-pub fn diagram(diagram: &Diagram) -> String {
+pub fn diagram(diagram: &Diagram, format: &Format) -> String {
     let mut out = String::new();
     let frame = &diagram.frame;
-    let _ = writeln!(out, "diagram {}", diagram.kind().word());
+    let Format::Kdl { version } = format;
+    let _ = writeln!(out, "diagram {}\tformat=kdl\tversion={version}", diagram.kind().word());
     let _ = writeln!(out, "title\t{}", quoted(&frame.title));
     let _ = writeln!(out, "desc\t{}", quoted(&frame.desc));
     if let Some(note) = &frame.note {
@@ -339,6 +375,27 @@ pub fn diagram(diagram: &Diagram) -> String {
     out
 }
 
+/// What the file chose that draws worse than another choice would, each
+/// at its line and column, as `diagram check` says it.
+pub fn hints_text(hints: &[diagram_format::Finding]) -> String {
+    let mut out = String::new();
+    for hint in hints {
+        let _ = write!(
+            out,
+            "{}\tat={}:{}\tmessage={}",
+            hint.code,
+            hint.line,
+            hint.column,
+            quoted(&hint.message)
+        );
+        if let Some(help) = &hint.help {
+            let _ = write!(out, "\thelp={}", quoted(help));
+        }
+        out.push('\n');
+    }
+    out
+}
+
 // --- The subjects of a change -----------------------------------------------
 
 fn status_word(status: Status) -> &'static str {
@@ -365,7 +422,7 @@ fn named(out: &mut String, named: &Named, status: Status, first: Option<Option<&
     if let Some(case) = named.case {
         let _ = write!(out, "\tcase={case}");
     }
-    let _ = write!(out, "\treport={:?}", named.subject);
+    let _ = write!(out, "\treport={}", report_name(&named.subject));
     match first {
         Some(None) => out.push_str("\tfirst=-"),
         Some(Some(id)) if id != named.id => {
@@ -374,6 +431,16 @@ fn named(out: &mut String, named: &Named, status: Status, first: Option<Option<&
         _ => {}
     }
     out.push('\n');
+}
+
+/// How a report names a subject: by its key, by the keys of its two ends,
+/// or by its id.
+fn report_name(subject: &Subject) -> String {
+    match subject {
+        Subject::Element(key) => format!("key {key}"),
+        Subject::Line { from, to } => format!("ends {from} {to}"),
+        Subject::Shape(id) => format!("id {id}"),
+    }
 }
 
 /// Every subject of a change, as `diagram-change` lists it: the drawn
@@ -403,12 +470,34 @@ fn draws(element: &Element) -> String {
     }
 }
 
+fn metadata(text: &mut String, meta: &[(String, String)]) {
+    for (key, value) in meta {
+        let _ = write!(text, "\tmeta {key}={}", quoted(value));
+    }
+}
+
+fn route(points: &[diagram_document::scene::Point]) -> String {
+    let points: Vec<String> = points.iter().map(|p| format!("{},{}", p.x, p.y)).collect();
+    format!("route={}", points.join(" "))
+}
+
+/// Where a shape is: a line by its route, anything else by its rectangle.
+fn geometry(shape: &Shape) -> String {
+    match shape {
+        Shape::Line(line) => route(&line.points),
+        _ => {
+            let r = shape.bounds();
+            format!("rect={},{},{},{}", r.x, r.y, r.w, r.h)
+        }
+    }
+}
+
+/// Everything a shape holds, as the layout made it.
 fn shape(shape: &Shape) -> String {
-    let r = shape.bounds();
-    let rect = format!("rect={},{},{},{}", r.x, r.y, r.w, r.h);
+    let at = geometry(shape);
     match shape {
         Shape::Box(b) => {
-            let mut text = format!("box\t{rect}\tname={}", quoted(&b.name));
+            let mut text = format!("box\t{at}\tname={}", quoted(&b.name));
             if let Some(sub) = &b.sub {
                 let _ = write!(text, "\tsub={}", quoted(sub));
             }
@@ -425,22 +514,44 @@ fn shape(shape: &Shape) -> String {
             if !b.tags.is_empty() {
                 let _ = write!(text, "\ttags={}", quoted(&b.tags.join(" ")));
             }
+            if let Some(fill) = b.fill {
+                let _ = write!(text, "\tfill={fill}");
+            }
+            if b.top {
+                text.push_str("\ttop");
+            }
+            if let Some(value) = &b.value {
+                let _ = write!(text, "\tvalue={}", quoted(value));
+            }
+            if let Some(key) = &b.key {
+                let _ = write!(text, "\tkey={key}");
+            }
+            metadata(&mut text, &b.meta);
             text
         }
         Shape::Line(l) => {
-            let points: Vec<String> = l.points.iter().map(|p| format!("{},{}", p.x, p.y)).collect();
-            let mut text = format!("line\troute={}", points.join(" "));
+            let mut text = format!("line\t{at}");
             let _ = write!(text, "\thead={:?}\ttone={:?}", l.head, l.tone);
             if l.dashed {
                 text.push_str("\tdashed");
             }
             if let Some(label) = &l.label {
-                let _ = write!(text, "\tlabel={}", quoted(&label.text));
+                let _ = write!(
+                    text,
+                    "\tlabel={}\tlabel-at={},{}",
+                    quoted(&label.text),
+                    label.at.x,
+                    label.at.y
+                );
             }
+            if let Some((from, to)) = &l.ends {
+                let _ = write!(text, "\tends={from} {to}");
+            }
+            metadata(&mut text, &l.meta);
             text
         }
         Shape::Region(g) => {
-            let mut text = format!("region {:?}\t{rect}", g.kind);
+            let mut text = format!("region {:?}\t{at}", g.kind);
             if let Some(label) = &g.label {
                 let _ = write!(text, "\tlabel={}", quoted(label));
             }
@@ -453,10 +564,24 @@ fn shape(shape: &Shape) -> String {
             if g.focal {
                 text.push_str("\tfocal");
             }
+            if let Some(key) = &g.key {
+                let _ = write!(text, "\tkey={key}");
+            }
+            metadata(&mut text, &g.meta);
             text
         }
-        Shape::Text(t) => format!("text {:?}\t{rect}\ttext={}", t.style, quoted(&t.text)),
-        Shape::Dot(d) => format!("{}\t{rect}", if d.ring { "ring" } else { "dot" }),
+        Shape::Text(t) => {
+            let mut text = format!("text {:?}\t{at}\ttext={}", t.style, quoted(&t.text));
+            if t.focal {
+                text.push_str("\tfocal");
+            }
+            text
+        }
+        Shape::Dot(d) => format!(
+            "{}\t{at}\tstate={}",
+            if d.ring { "ring" } else { "dot" },
+            quoted(&d.state)
+        ),
     }
 }
 
@@ -512,10 +637,11 @@ pub fn diff_text(diff: &Diff) -> String {
     for item in &diff.elements {
         let _ = write!(
             out,
-            "{}\t{}\t{}",
+            "{}\t{}\t{}\t{}",
             item.element.id,
             role(item.role),
-            status_word(item.status)
+            status_word(item.status),
+            geometry(&item.element.shape)
         );
         if let Some(subject) = &item.subject {
             let _ = write!(out, "\tsubject={subject}");
@@ -547,23 +673,36 @@ fn place(place: &Place) -> String {
     }
 }
 
-/// Every node of a document: its id, where it is, its badge, whether it is
-/// faded; the ledger's lines; and its counts.
+fn node_fields(out: &mut String, node: &Node) {
+    let _ = write!(out, "\t{}", place(&node.place));
+    if let Some(opacity) = node.style.opacity {
+        let _ = write!(out, "\topacity={opacity}");
+    }
+    for child in node.children() {
+        if let Some(badge) = child.id.as_deref().filter(|id| id.starts_with("badge:")) {
+            let _ = write!(out, "\tbadge={badge} {}", place(&child.place));
+        }
+    }
+    if let Some(key) = &node.key {
+        let _ = write!(out, "\tkey={key}");
+    }
+    if let Some((from, to)) = &node.ends {
+        let _ = write!(out, "\tends={from} {to}");
+    }
+    metadata(out, &node.meta);
+}
+
+/// Every node of a document: its id, where it is, its opacity, its badge
+/// and where that is, the keys and metadata it carries for a writer; the
+/// ledger's text; and its counts.
 pub fn document_text(document: &Document) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "document\tsize={}x{}", document.width, document.height);
     for node in &document.nodes {
         let id = node.id.as_deref().unwrap_or("-");
-        let _ = write!(out, "{id}\t{}", place(&node.place));
-        for child in node.children() {
-            if let Some(badge) = child.id.as_deref().and_then(|id| id.strip_prefix("badge:")) {
-                let _ = write!(out, "\tbadge={badge}");
-            }
-        }
-        if node.style.opacity.is_some_and(|opacity| opacity < 1.0) {
-            out.push_str("\tfaded");
-        }
-        if id.starts_with("ledger:") || id == "-" {
+        out.push_str(id);
+        node_fields(&mut out, node);
+        if id.starts_with("ledger:") || matches!(id, "heading" | "note" | "-") {
             let mut words = Vec::new();
             texts(node, &mut words);
             if !words.is_empty() {
@@ -582,37 +721,48 @@ pub fn document_text(document: &Document) -> String {
     out
 }
 
-/// Every node of an animated document with how its track moves it: from
-/// its first pose to its last, faded in or out, or slid from where it was.
+fn track(document: &Document, track: Option<usize>) -> String {
+    let Some(n) = track else {
+        return "track=none".to_string();
+    };
+    let Some(track) = document.tracks.get(n) else {
+        return format!("track={n} missing");
+    };
+    let keys: Vec<String> = track
+        .keys
+        .iter()
+        .map(|key| {
+            format!(
+                "{}ms opacity {} dx {} dy {} {:?}",
+                key.at_ms, key.pose.opacity, key.pose.dx, key.pose.dy, key.ease
+            )
+        })
+        .collect();
+    format!("track={n}\tkeys={}", keys.join("; "))
+}
+
+/// Every node of an animated document, and every node inside it that has
+/// an id or a track, with each key of the track that moves it: when, at
+/// what opacity, how far from its place, on what curve.
 pub fn animated_text(document: &Document) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "document\tduration={}ms", document.duration_ms);
     for node in &document.nodes {
-        let id = node.id.as_deref().unwrap_or("-");
-        let motion = match node.track.and_then(|n| document.tracks.get(n)) {
-            None => "still".to_string(),
-            Some(track) => {
-                let (Some(first), Some(last)) = (track.keys.first(), track.keys.last()) else {
-                    continue;
-                };
-                let (a, b) = (first.pose, last.pose);
-                let mut words = Vec::new();
-                if a.opacity < b.opacity {
-                    words.push(format!("fades in at {}ms", last.at_ms));
-                } else if a.opacity > b.opacity {
-                    words.push(format!("fades out at {}ms", first.at_ms));
-                }
-                if (a.dx, a.dy) != (b.dx, b.dy) {
-                    words.push(format!("slides from {},{}", a.dx - b.dx, a.dy - b.dy));
-                }
-                if words.is_empty() {
-                    "still".to_string()
-                } else {
-                    words.join(", ")
-                }
+        for (depth, inner) in walk(node, 0) {
+            if depth > 0 && inner.id.is_none() && inner.track.is_none() {
+                continue;
             }
-        };
-        let _ = writeln!(out, "{id}\t{motion}");
+            let id = inner.id.as_deref().unwrap_or("-");
+            let _ = writeln!(out, "{}{id}\t{}", "  ".repeat(depth), track(document, inner.track));
+        }
     }
     out
+}
+
+fn walk(node: &Node, depth: usize) -> Vec<(usize, &Node)> {
+    let mut all = vec![(depth, node)];
+    for child in node.children() {
+        all.extend(walk(child, depth + 1));
+    }
+    all
 }

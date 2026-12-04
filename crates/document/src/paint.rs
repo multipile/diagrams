@@ -796,8 +796,8 @@ pub enum Still {
     /// An element of the first version alone that nothing marks removed,
     /// and that goes with nothing removed: it is no part of the second.
     Unmarked,
-    /// A removed box, dot or text that covers the element of the second
-    /// version with this id.
+    /// A removed box, region, dot or text that covers the element of the
+    /// second version with this id.
     Covers(String),
     /// A removed line that runs beside the line of the second version with
     /// this id.
