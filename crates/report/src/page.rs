@@ -47,8 +47,8 @@ fn ids(stages: &[Stage]) -> BTreeSet<String> {
 }
 
 /// The id a field names, if it names one of `ids`: the field itself, or
-/// its value after `key=`, with a first version's `@before` taken off. A
-/// diagram stage's `state failed` names `state:failed`.
+/// its value after `key=`, with a first version's `@before` taken off. The
+/// diagram stages write what the file wrote, not ids, and name none.
 fn named<'i>(field: &str, ids: &'i BTreeSet<String>) -> Option<(usize, &'i String)> {
     let found = |text: &str| ids.get(text.strip_suffix("@before").unwrap_or(text));
     if let Some(id) = found(field) {
@@ -59,11 +59,6 @@ fn named<'i>(field: &str, ids: &'i BTreeSet<String>) -> Option<(usize, &'i Strin
         && let Some(id) = found(value)
     {
         return Some((key.len() + 1, id));
-    }
-    if let Some((kind, key)) = field.split_once(' ')
-        && let Some(id) = ids.get(&format!("{kind}:{key}"))
-    {
-        return Some((0, id));
     }
     None
 }
@@ -82,7 +77,7 @@ fn stage_lines(text: &str, ids: &BTreeSet<String>) -> String {
                     out.push_str(&escape(&field[..at]));
                     let _ = write!(
                         out,
-                        "<span class=\"id\" data-id=\"{}\">{}</span>",
+                        "<button type=\"button\" class=\"id\" data-id=\"{}\">{}</button>",
                         escape(id),
                         escape(&field[at..])
                     );
@@ -130,10 +125,10 @@ fn source(lines: &[&str], kept: Option<&[bool]>, mark: &str) -> String {
     let mut out = String::from("<pre class=\"src\">");
     for (n, line) in lines.iter().enumerate() {
         let class = match kept {
-            Some(kept) if !kept[n] => mark,
-            _ => "",
+            Some(kept) if !kept[n] => format!("ln {mark}"),
+            _ => "ln".to_string(),
         };
-        let _ = write!(out, "<span class=\"ln {class}\">{}</span>", escape(line));
+        let _ = write!(out, "<span class=\"{class}\">{}</span>", escape(line));
     }
     out.push_str("</pre>");
     out
@@ -188,7 +183,7 @@ fn section(shown: &Shown) -> String {
     let mut out = String::new();
     let _ = write!(
         out,
-        "<section class=\"case\" id=\"{key}\" hidden><header class=\"head\"><h2>{name}</h2><span class=\"tag\">{group} · {kind}</span></header>",
+        "<section class=\"case\" id=\"{key}\"><header class=\"head\"><h2>{name}</h2><span class=\"tag\">{group} · {kind}</span></header>",
         key = escape(&key),
         name = escape(&case.name),
         group = escape(&case.group),
@@ -243,20 +238,28 @@ fn section(shown: &Shown) -> String {
     match &shown.stages {
         Ok(stages) => {
             let ids = ids(stages);
-            out.push_str("<div class=\"card\"><div class=\"tabs\" role=\"tablist\">");
+            let _ = write!(
+                out,
+                "<div class=\"card\"><div class=\"tabs\" role=\"tablist\" aria-label=\"Stages of {}\">",
+                escape(&key)
+            );
+            let panel = |stage: &Stage| escape(&format!("{key}~{}", stage.name));
             for (n, stage) in stages.iter().enumerate() {
                 let _ = write!(
                     out,
-                    "<button type=\"button\" role=\"tab\" data-tab=\"{name}\" aria-selected=\"{selected}\">{name}</button>",
+                    "<button type=\"button\" role=\"tab\" id=\"tab:{panel}\" aria-controls=\"{panel}\" data-tab=\"{name}\" aria-selected=\"{selected}\" tabindex=\"{tabindex}\">{name}</button>",
+                    panel = panel(stage),
                     name = escape(&stage.name),
-                    selected = n == 0
+                    selected = n == 0,
+                    tabindex = if n == 0 { 0 } else { -1 }
                 );
             }
             out.push_str("</div>");
             for (n, stage) in stages.iter().enumerate() {
                 let _ = write!(
                     out,
-                    "<pre class=\"stage\" data-stage=\"{name}\"{hidden}>{lines}</pre>",
+                    "<pre class=\"stage\" role=\"tabpanel\" id=\"{panel}\" aria-labelledby=\"tab:{panel}\" data-stage=\"{name}\"{hidden}>{lines}</pre>",
+                    panel = panel(stage),
                     name = escape(&stage.name),
                     hidden = if n == 0 { "" } else { " hidden" },
                     lines = stage_lines(&stage.text, &ids)
@@ -291,16 +294,11 @@ fn nav(shown: &[Shown]) -> String {
             let _ = write!(out, "<h2>{}</h2><ul>", escape(&case.group));
             group = Some(&case.group);
         }
-        let flag = match &item.refused {
-            Some(refused) if !refused.held => " broken",
-            _ if item.still.is_err() && item.refused.is_none() => " broken",
-            _ => "",
-        };
         let _ = write!(
             out,
-            "<li><a href=\"#{key}\" data-case=\"{key}\" class=\"{flag}\">{name}</a></li>",
+            "<li><a href=\"#{key}\" data-case=\"{key}\"{flag}>{name}</a></li>",
             key = escape(&case.key()),
-            flag = flag.trim(),
+            flag = if item.broken() { " class=\"broken\"" } else { "" },
             name = escape(&case.name)
         );
     }
@@ -326,13 +324,7 @@ fn fonts_css() -> String {
 /// The whole page of the cases shown, in the order given.
 pub(crate) fn page(shown: &[Shown]) -> String {
     let count = |kind: Kind| shown.iter().filter(|item| item.case.kind == kind).count();
-    let broken = shown
-        .iter()
-        .filter(|item| match &item.refused {
-            Some(refused) => !refused.held,
-            None => item.still.is_err() || item.stages.is_err(),
-        })
-        .count();
+    let broken = shown.iter().filter(|item| item.broken()).count();
     let mut out = String::new();
     out.push_str("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n");
@@ -367,7 +359,7 @@ pub(crate) fn page(shown: &[Shown]) -> String {
         out.push_str(&section(item));
         out.push('\n');
     }
-    out.push_str("<p class=\"empty\" hidden>No case is chosen.</p>\n</main>\n</div>\n<script>\n");
+    out.push_str("</main>\n</div>\n<script>\n");
     out.push_str(SCRIPT);
     out.push_str("</script>\n</body>\n</html>\n");
     out
@@ -385,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn a_field_names_an_id_whole_by_its_value_or_by_its_kind_and_key() {
+    fn a_field_names_an_id_whole_or_by_its_value() {
         let ids: BTreeSet<String> = ["state:failed", "message:a->b:read rows"]
             .into_iter()
             .map(str::to_string)
@@ -393,10 +385,7 @@ mod tests {
         assert_eq!(named("state:failed", &ids).map(|(at, _)| at), Some(0));
         assert_eq!(named("state:failed@before", &ids).map(|(at, _)| at), Some(0));
         assert_eq!(named("to=state:failed", &ids).map(|(at, _)| at), Some(3));
-        assert_eq!(
-            named("state failed", &ids).map(|(_, id)| id.as_str()),
-            Some("state:failed")
-        );
+        assert_eq!(named("state failed", &ids), None);
         assert_eq!(
             named("subject=message:a->b:read rows", &ids).map(|(_, id)| id.as_str()),
             Some("message:a->b:read rows")

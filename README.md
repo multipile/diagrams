@@ -37,7 +37,7 @@ two diagrams ─ change ─▶ a marked diagram ─ document ─▶ the document
 | Page | [`diagram-html`](crates/html) | Writes the document as HTML that loads and runs nothing: a whole page, or one element to embed. Each node is a `<div>` with its style inline, and each track CSS keyframes. |
 | Picture | [`diagram-render`](crates/render) | Builds the document as takumi's nodes, property by property, and renders it to PNG or WebP, or frame by frame to an animated GIF, WebP or APNG. Takumi parses no HTML, SVG or CSS. |
 | End to end | [`diagram-pipeline`](crates/pipeline) | The steps as one call, the `diagram` command, and the tests that run every case through every step. |
-| — | [`diagram-report`](crates/report) | No step: every case as one self-contained page, for whoever develops the diagrams. Each case drawn, each pair drawn still and animated, and every stage probed, with any id followed through every stage. The same cases give the same page, byte for byte, and it loads nothing. |
+| — | [`diagram-report`](crates/report) | No step: every case as one self-contained page, for whoever develops the diagrams. Each case drawn, each pair drawn still and animated, and every stage probed, with any id followed through every stage that names it. The same cases give the same page, byte for byte, and it loads nothing. |
 
 A page and a picture of one document show the same thing: the renderer works out each frame from the same tracks the page's keyframes are written from, on the same curves.
 

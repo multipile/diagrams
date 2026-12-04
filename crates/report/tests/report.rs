@@ -1,7 +1,22 @@
 //! The page is made the same way every time, of the cases chosen, and
 //! loads nothing.
 
+use std::path::{Path, PathBuf};
+
 use diagram_report::{Kind, cases, default_cases_dir, report, select};
+
+/// A cases' directory of its own for one test, under the test's own
+/// target directory: `<group>/<file>` for each of `files`.
+fn own_cases(test: &str, files: &[(&str, &str)]) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("report").join(test);
+    let _ = std::fs::remove_dir_all(&dir);
+    for (path, text) in files {
+        let path = dir.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
 
 fn chosen(selectors: &[&str]) -> Vec<diagram_report::Case> {
     let all = cases(&default_cases_dir()).unwrap();
@@ -81,10 +96,87 @@ fn the_same_cases_give_the_same_page_byte_for_byte() {
 #[test]
 fn the_page_loads_nothing() {
     let page = report(&chosen(&["tree/a-pile-directory"]));
-    assert!(
-        !page.contains("http://") && !page.contains("https://"),
-        "the page names an address"
-    );
-    assert!(!page.contains("src=\"/") && !page.contains("url(/"));
+    for load in ["src=\"http", "href=\"http", "url(http", "src=\"/", "url(/", "src=\"//"] {
+        assert!(!page.contains(load), "the page loads {load}");
+    }
     assert!(page.contains("@font-face{font-family:\"Geist\";src:url(data:font/woff2;base64,"));
+}
+
+#[test]
+fn what_a_case_says_is_shown_as_text_and_never_as_markup() {
+    let source = "diagram dependency version=1 {\n  title \"<b>bold</b> & \\\"so\\\"\"\n  desc \"A box named in markup.\"\n  box a \"<i>a</i> & 'b'\"\n  box c\n  line a c\n}\n";
+    let dir = own_cases("escaping", &[("dependency/markup.diagram", source)]);
+    let page = report(&cases(&dir).unwrap());
+    assert!(
+        !page.contains("<b>bold</b>") && !page.contains("<i>a</i>"),
+        "markup leaked into the page"
+    );
+    assert!(
+        page.contains("&lt;b&gt;bold&lt;/b&gt; &amp; \\&quot;so\\&quot;"),
+        "the source is shown escaped"
+    );
+    assert!(
+        page.contains("&lt;i&gt;a&lt;/i&gt; &amp; &#39;b&#39;"),
+        "the label is shown escaped"
+    );
+    assert!(page.contains("data:image/png;base64,"), "the case is still drawn");
+}
+
+#[test]
+fn a_pair_missing_a_version_is_shown_broken_and_the_rest_is_made() {
+    let source = std::fs::read_to_string(default_cases_dir().join("state/an-issue.diagram")).unwrap();
+    let dir = own_cases(
+        "missing",
+        &[
+            ("diff/half/before.diagram", &source),
+            ("state/an-issue.diagram", &source),
+        ],
+    );
+    let all = cases(&dir).unwrap();
+    let half = all.iter().find(|case| case.key() == "diff/half").unwrap();
+    assert!(
+        half.problem
+            .as_deref()
+            .is_some_and(|problem| problem.contains("after.diagram"))
+    );
+    let page = report(&all);
+    assert!(page.contains("1 broken"), "the header counts it");
+    assert!(
+        page.contains("data-case=\"diff/half\" class=\"broken\""),
+        "the list flags it"
+    );
+    assert!(page.contains("data:image/png;base64,"), "the other case is still drawn");
+}
+
+#[test]
+fn anything_in_the_cases_that_is_no_case_is_refused() {
+    let dir = own_cases(
+        "stray",
+        &[("state/notes.md", "no case"), ("state/.pile/config", "kind = gitpile")],
+    );
+    let error = cases(&dir).unwrap_err();
+    assert!(error.0.contains("notes.md"), "{error}");
+    let dir = own_cases("pile", &[(".pile/config", "kind = gitpile")]);
+    assert!(cases(&dir).unwrap().is_empty(), "a pile's own files are no case");
+}
+
+#[test]
+fn two_runs_of_the_command_write_the_same_page() {
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("report");
+    std::fs::create_dir_all(&out).unwrap();
+    let run = |name: &str| {
+        let path = out.join(name);
+        let status = std::process::Command::new(env!("CARGO_BIN_EXE_diagram-report"))
+            .arg("-o")
+            .arg(&path)
+            .args(["diff/a-crate-is-added", "invalid/cell-taken"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        std::fs::read(path).unwrap()
+    };
+    assert!(
+        run("first.html") == run("second.html"),
+        "two runs wrote different pages"
+    );
 }

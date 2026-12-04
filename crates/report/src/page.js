@@ -1,28 +1,29 @@
-// Shows one case at a time, by the address's #<group>/<name>; switches a
-// case's stage tabs; and traces an id: every line of every stage naming it.
+// The page works without this script: the style shows the case the address
+// names. The script marks that case in the list, switches a case's stage
+// tabs (by click or arrow keys), and traces an id: every line of every
+// stage naming it.
 (function () {
   var sections = Array.prototype.slice.call(document.querySelectorAll("section.case"));
   var links = Array.prototype.slice.call(document.querySelectorAll(".side a[data-case]"));
   var pick = document.getElementById("pick");
 
-  function show(key) {
-    var chosen = sections.filter(function (s) { return s.id === key; })[0] || sections[0];
-    sections.forEach(function (s) { s.hidden = s !== chosen; });
-    links.forEach(function (a) { a.setAttribute("aria-current", chosen && a.dataset.case === chosen.id ? "true" : "false"); });
-    if (pick && chosen) pick.value = chosen.id;
-    var empty = document.querySelector(".empty");
-    if (empty) empty.hidden = !!chosen;
-  }
-
   function route() {
     var key = "";
     try { key = decodeURIComponent(location.hash.slice(1)); } catch (e) { key = location.hash.slice(1); }
-    show(key);
+    var chosen = sections.filter(function (s) { return s.id === key; })[0] || sections[0];
+    links.forEach(function (a) {
+      if (chosen && a.dataset.case === chosen.id) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    });
+    if (pick && chosen) pick.value = chosen.id;
   }
 
-  function tab(section, name) {
-    section.querySelectorAll(".tabs button").forEach(function (b) {
-      b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false");
+  function tab(section, name, focus) {
+    section.querySelectorAll(".tabs [role=tab]").forEach(function (b) {
+      var on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
     });
     section.querySelectorAll("pre.stage").forEach(function (p) { p.hidden = p.dataset.stage !== name; });
   }
@@ -51,7 +52,7 @@
       var b = document.createElement("button");
       b.type = "button";
       b.textContent = pre.dataset.stage;
-      b.addEventListener("click", function () { tab(section, pre.dataset.stage); });
+      b.addEventListener("click", function () { tab(section, pre.dataset.stage, true); });
       h.appendChild(b);
       found.appendChild(h);
       var out = document.createElement("pre");
@@ -72,11 +73,23 @@
   }
 
   document.addEventListener("click", function (event) {
-    var target = event.target;
-    var section = target.closest && target.closest("section.case");
+    var target = event.target.closest && event.target.closest("[role=tab], .id");
+    var section = target && target.closest("section.case");
     if (!section) return;
-    if (target.matches(".tabs button")) { tab(section, target.dataset.tab); return; }
-    if (target.matches(".id")) { trace(section, target.dataset.id); }
+    if (target.matches("[role=tab]")) tab(section, target.dataset.tab, false);
+    else trace(section, target.dataset.id);
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var current = event.target;
+    if (!current.matches || !current.matches("[role=tab]")) return;
+    var tabs = Array.prototype.slice.call(current.parentNode.querySelectorAll("[role=tab]"));
+    var at = tabs.indexOf(current);
+    var next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    var to = tabs[(next + tabs.length) % tabs.length];
+    tab(current.closest("section.case"), to.dataset.tab, true);
   });
 
   if (pick) pick.addEventListener("change", function () { location.hash = pick.value; });

@@ -71,6 +71,12 @@
             # Every crate built, with every test run: the diagram command,
             # and the report's.
             diagrams = craneLib.buildPackage (common // { inherit cargoArtifacts; });
+            # Every case as one page, to look at while developing:
+            # index.html, the same byte for byte for the same cases.
+            report = pkgs.runCommand "diagram-report" { } ''
+              mkdir -p $out
+              ${diagrams}/bin/diagram-report --cases ${src}/crates/pipeline/cases -o $out/index.html
+            '';
             # The cases as data, for another repository's tests: every case
             # file and cases.json, which lists them. cases.nix says its
             # shape. It is the same on every system.
@@ -85,31 +91,28 @@
               cargoArtifacts
               cases
               diagrams
+              report
               ;
           }
         );
     in
     {
       packages = forAll (
-        { pkgs, common, cases, diagrams, ... }:
+        { cases, diagrams, report, ... }:
         {
           # The diagram command, built with every test run.
           default = diagrams;
-          inherit cases;
-          # Every case as one page, to look at while developing:
-          # index.html, the same byte for byte for the same cases.
-          report = pkgs.runCommand "diagram-report" { } ''
-            mkdir -p $out
-            ${diagrams}/bin/diagram-report --cases ${common.src}/crates/pipeline/cases -o $out/index.html
-          '';
+          inherit cases report;
         }
       );
 
       checks = forAll (
-        { pkgs, craneLib, common, cargoArtifacts, cases, diagrams, ... }:
+        { pkgs, craneLib, common, cargoArtifacts, cases, diagrams, report, ... }:
         {
           # The same derivation as packages.default, so it is built once.
           build = diagrams;
+          # The page of every case is made, whatever a case holds.
+          inherit report;
           test = craneLib.cargoTest (common // { inherit cargoArtifacts; });
           clippy = craneLib.cargoClippy (
             common

@@ -1,0 +1,11 @@
+version = "gitpile/1"
+
+[[edges]]
+type = "relies-on"
+target = "@cases"
+title = "gives every diagram of to another repository as data, and holds the check to"
+
+[[edges]]
+type = "relies-on"
+target = "@report"
+title = "builds the page of every case with, for whoever develops the diagrams"

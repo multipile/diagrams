@@ -1,7 +1,8 @@
 //! Every case of `crates/pipeline/cases/` shown as one self-contained page,
-//! for whoever develops the diagrams: each case drawn, each pair of versions
-//! drawn still and animated, and what every stage of the pipeline holds of
-//! it, as the probes write it, with any id followed through every stage.
+//! for whoever develops the diagrams: each case's picture, a pair's still
+//! and animated diff, its source, and what every stage of the pipeline
+//! holds of it, as the probes write it, with any id followed through every
+//! stage that names it.
 //!
 //! The page is made the same way every time: the cases in order of their
 //! group and their name, every picture embedded as it is rendered, and
@@ -66,6 +67,9 @@ pub struct Case {
     pub kind: Kind,
     /// Its file, or a pair's `before` and `after`, each with its text.
     pub files: Vec<(String, String)>,
+    /// Why a file of it could not be read, if one could not: it is shown
+    /// in the case's place, and the rest of the page is made.
+    pub problem: Option<String>,
 }
 
 impl Case {
@@ -75,8 +79,31 @@ impl Case {
     }
 }
 
-fn read(path: &Path) -> Result<String, Error> {
-    std::fs::read_to_string(path).map_err(|error| Error(format!("{}: {error}", path.display())))
+fn read(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// A case of the files at `paths`, each read, or the first that could
+/// not be, kept as its problem.
+fn case(group: &str, name: String, kind: Kind, paths: Vec<(String, PathBuf)>) -> Case {
+    let mut files = Vec::new();
+    let mut problem = None;
+    for (label, path) in paths {
+        match read(&path) {
+            Ok(text) => files.push((label, text)),
+            Err(error) => {
+                problem.get_or_insert(error);
+                files.push((label, String::new()));
+            }
+        }
+    }
+    Case {
+        group: group.to_string(),
+        name,
+        kind,
+        files,
+        problem,
+    }
 }
 
 fn entries(dir: &Path) -> Result<Vec<PathBuf>, Error> {
@@ -84,11 +111,7 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>, Error> {
         .map_err(|error| Error(format!("{}: {error}", dir.display())))?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         // A pile's own files are not cases.
-        .filter(|path| {
-            !path
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with('.'))
-        })
+        .filter(|path| path.file_name().is_none_or(|name| name != ".pile"))
         .collect();
     paths.sort();
     Ok(paths)
@@ -101,37 +124,40 @@ fn stem(path: &Path) -> String {
 /// Every case in `dir`, the cases' directory: each pair of `diff/`, each
 /// file of `invalid/`, and each file of every other directory, a diagram
 /// type. Pairs come first, then the types in order of their name, then the
-/// files to refuse; each group in order of its cases' names.
+/// files to refuse; each group in order of its cases' names. Anything there
+/// that is no case, but a pile's own `.pile/`, is refused, as the cases'
+/// manifest refuses it. A file that cannot be read is kept as its case's
+/// problem, and shown in the case's place.
 pub fn cases(dir: &Path) -> Result<Vec<Case>, Error> {
+    let stray = |path: &Path, why: &str| Err(Error(format!("{}: {why}", path.display())));
     let mut all = Vec::new();
-    for group_dir in entries(dir)?.into_iter().filter(|path| path.is_dir()) {
+    for group_dir in entries(dir)? {
+        if !group_dir.is_dir() {
+            return stray(&group_dir, "the cases' directory holds only groups of cases");
+        }
         let group = group_dir.file_name().unwrap_or_default().to_string_lossy().to_string();
         for path in entries(&group_dir)? {
-            let case = if group == "diff" {
+            let name = |path: &Path| path.file_name().unwrap_or_default().to_string_lossy().to_string();
+            if group == "diff" {
                 if !path.is_dir() {
-                    continue;
+                    return stray(&path, "`diff/` holds only pairs, a directory each");
                 }
-                Case {
-                    group: group.clone(),
-                    name: path.file_name().unwrap_or_default().to_string_lossy().to_string(),
-                    kind: Kind::Diff,
-                    files: vec![
-                        ("before".to_string(), read(&path.join("before.diagram"))?),
-                        ("after".to_string(), read(&path.join("after.diagram"))?),
+                all.push(case(
+                    &group,
+                    name(&path),
+                    Kind::Diff,
+                    vec![
+                        ("before".to_string(), path.join("before.diagram")),
+                        ("after".to_string(), path.join("after.diagram")),
                     ],
-                }
+                ));
             } else {
                 if path.extension().is_none_or(|extension| extension != "diagram") {
-                    continue;
+                    return stray(&path, "a group holds only `.diagram` files");
                 }
-                Case {
-                    group: group.clone(),
-                    name: stem(&path),
-                    kind: if group == "invalid" { Kind::Invalid } else { Kind::Valid },
-                    files: vec![(format!("{}.diagram", stem(&path)), read(&path)?)],
-                }
-            };
-            all.push(case);
+                let kind = if group == "invalid" { Kind::Invalid } else { Kind::Valid };
+                all.push(case(&group, stem(&path), kind, vec![(name(&path), path.clone())]));
+            }
         }
     }
     all.sort_by(|a, b| (a.kind, &a.group, &a.name).cmp(&(b.kind, &b.group, &b.name)));
@@ -179,6 +205,21 @@ pub(crate) struct Shown {
     pub refused: Option<Refused>,
 }
 
+impl Shown {
+    /// Whether the page should flag the case: something of it could not be
+    /// made, or a file to refuse is not refused as it expects.
+    pub fn broken(&self) -> bool {
+        match &self.refused {
+            Some(refused) => !refused.held,
+            None => {
+                self.still.is_err()
+                    || self.stages.is_err()
+                    || self.animation.as_ref().is_some_and(|animation| animation.is_err())
+            }
+        }
+    }
+}
+
 pub(crate) struct Refused {
     pub expected: String,
     pub found: Vec<String>,
@@ -193,6 +234,15 @@ fn text(error: PipelineError) -> String {
 }
 
 fn show(renderer: &Renderer, case: &Case) -> Shown {
+    if let Some(problem) = &case.problem {
+        return Shown {
+            case: case.clone(),
+            still: Err(problem.clone()),
+            animation: (case.kind == Kind::Diff).then(|| Err(problem.clone())),
+            stages: Err(problem.clone()),
+            refused: None,
+        };
+    }
     match case.kind {
         Kind::Diff => {
             let (before, after) = (&case.files[0].1, &case.files[1].1);
@@ -263,7 +313,12 @@ pub fn report(cases: &[Case]) -> String {
     page::page(&shown)
 }
 
-/// The cases' directory of this repository, as this crate was built in it.
+/// The repository this crate was built in.
+pub fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The cases' directory of the repository this crate was built in.
 pub fn default_cases_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../pipeline/cases")
+    repository().join("crates/pipeline/cases")
 }

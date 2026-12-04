@@ -11,10 +11,11 @@ usage: diagram-report [-o <file>] [--cases <dir>] [<selector>...]
   <selector>       a group of cases, such as `diff` or `sequence`, or one
                    case, such as `diff/a-crate-is-added`; none chooses every
                    case
-  -o <file>        where to write the page (default: target/report.html, in
-                   the directory the command is run from)
-  --cases <dir>    the cases' directory (default: crates/pipeline/cases of
+  -o <file>        where to write the page (default: target/report.html of
                    the repository this command was built in)
+  --cases <dir>    the cases' directory (default: crates/pipeline/cases of
+                   the repository this command was built in; needed when
+                   that repository is not where it was)
 
 Each case is drawn; each pair of versions is drawn still and animated; and
 what every stage holds of it is written as its probe does, with any id
@@ -23,8 +24,9 @@ byte, and the page loads nothing.
 ";
 
 fn main() -> ExitCode {
-    let mut out = PathBuf::from("target/report.html");
+    let mut out = diagram_report::repository().join("target/report.html");
     let mut dir = diagram_report::default_cases_dir();
+    let mut dir_given = false;
     let mut selectors = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -40,6 +42,7 @@ fn main() -> ExitCode {
                 };
                 if arg == "--cases" {
                     dir = PathBuf::from(value);
+                    dir_given = true;
                 } else {
                     out = PathBuf::from(value);
                 }
@@ -50,6 +53,13 @@ fn main() -> ExitCode {
             }
             _ => selectors.push(arg),
         }
+    }
+    if !dir_given && !dir.is_dir() {
+        eprintln!(
+            "diagram-report: {}: the repository this command was built in is not there: say where the cases are with --cases",
+            dir.display()
+        );
+        return ExitCode::FAILURE;
     }
     let chosen = match diagram_report::cases(&dir).and_then(|cases| diagram_report::select(&cases, &selectors)) {
         Ok(chosen) => chosen,

@@ -1,4 +1,4 @@
-The only place that shows every case as one page, for whoever develops the diagrams: each drawn, each pair of versions drawn still and animated, and what every stage holds of it, with any id followed through every stage. Nothing relies on it.
+The only place that shows every case as one page, for whoever develops the diagrams: each drawn, each pair of versions drawn still and animated, and what every stage holds of it, with any id followed through every stage that names it. Nothing relies on it.
 
 What belongs here is the page and how it is made: which cases it holds and in what order, how it lays them out, and that it is the same, byte for byte, for the same cases and loads nothing. How a case is drawn or probed does not belong here, nor what a case must look like: the page shows what the pipeline and its probes give, and decides nothing of its own.
 
