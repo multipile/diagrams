@@ -1,10 +1,7 @@
-//! Every element written, in the order it is written: the drawn diagram's
-//! in the order its file writes them, and each element only the first
-//! version had put back after the last element before it that both have.
+//! Every element written, in the order it is written: the elements of the
+//! two versions as one diagram, as `diagram-change` puts them together.
 
-use std::collections::HashMap;
-
-use diagram_change::{ElementKind, Marked, Named, Status, elements as named};
+use diagram_change::{ElementKind, Marked, Named, Status};
 
 use crate::Mark;
 
@@ -17,8 +14,7 @@ pub(crate) struct Element {
     /// Whether only the first version has it: it is written removed.
     pub first: bool,
     /// What the rest of the writer names it by, the same for no two
-    /// elements: the drawn id of a drawn element, and `was:<id>` for one
-    /// only the first version had.
+    /// elements: the id the union gives it.
     pub key: String,
     /// The keys of the two elements it joins, when it joins two.
     pub ends: Option<(String, String)>,
@@ -41,61 +37,30 @@ impl Element {
     }
 }
 
-/// Every element of `marked` to write, in order.
+/// Every element of `marked` to write, in order: those of its union
+/// ([`Marked::union`]), the drawn diagram with each element only the
+/// first version had put back where it stood.
 pub(crate) fn elements(marked: &Marked) -> Vec<Element> {
-    let drawn: Vec<Element> = named(marked.diagram())
+    marked
+        .union()
+        .elements()
         .into_iter()
-        .map(|named| {
-            let key = named.id.clone();
+        .map(|(named, origin)| {
+            let status = if origin.first {
+                marked.status_before(&origin.id)
+            } else {
+                marked.status(&origin.id)
+            };
             Element {
-                status: marked.status(&named.id),
-                first: false,
-                key,
+                status,
+                first: origin.first,
+                key: named.id.clone(),
                 ends: named.ends.clone(),
                 holder: named.within.first().cloned(),
-                named,
+                // Named as its own version names it, which the facts of
+                // that version are kept by.
+                named: Named { id: origin.id, ..named },
             }
         })
-        .collect();
-    let removed: Vec<Named> = marked.removed();
-    // Each removed element goes after the last element before it, in the
-    // first version, that the drawn diagram has too.
-    let mut after: HashMap<Option<String>, Vec<Element>> = HashMap::new();
-    if let Some(before) = marked.before() {
-        let mut anchor: Option<String> = None;
-        for element in named(before) {
-            if let Some(drawn) = marked.drawn(&element.id) {
-                anchor = Some(drawn.to_string());
-            } else if let Some(gone) = removed.iter().find(|gone| gone.id == element.id) {
-                let end = |id: &String| match marked.drawn(id) {
-                    Some(drawn) => drawn.to_string(),
-                    None => format!("was:{id}"),
-                };
-                let holder = gone.within.first().map(|holder| {
-                    // `removed` names a holder the drawn diagram has as it
-                    // has it, and any other by its first-version id.
-                    if marked.names(holder) {
-                        holder.clone()
-                    } else {
-                        format!("was:{holder}")
-                    }
-                });
-                after.entry(anchor.clone()).or_default().push(Element {
-                    status: Status::Removed,
-                    first: true,
-                    key: format!("was:{}", gone.id),
-                    ends: gone.ends.as_ref().map(|(from, to)| (end(from), end(to))),
-                    holder,
-                    named: gone.clone(),
-                });
-            }
-        }
-    }
-    let mut all = after.remove(&None).unwrap_or_default();
-    for element in drawn {
-        let key = element.key.clone();
-        all.push(element);
-        all.extend(after.remove(&Some(key)).unwrap_or_default());
-    }
-    all
+        .collect()
 }
