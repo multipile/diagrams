@@ -4,9 +4,11 @@
 //! A probe writes what each stage holds of a diagram, or of two versions
 //! of one: what the file said ([`diagram_format`]), the subjects of a
 //! change and how each changed ([`diagram_change`]), each version laid out
-//! ([`diagram_document::layout`]), the two scenes paired element by
-//! element and what a still diff draws of each ([`diagram_document::diff`]),
-//! and the document a writer is given. Each stage names an element by the
+//! ([`diagram_document::layout`]), the two versions as one diagram, the
+//! union a still diff lays out ([`diagram_change::Union`]), the still diff
+//! drawn from it, the two scenes paired element by element as an animated
+//! diff moves them ([`diagram_document::diff`]), and the document a writer
+//! is given. Each stage names an element by the
 //! same id, so that a subject can be followed through all of them.
 //!
 //! Each line is one element: its id, then its fields, each after a tab, a
@@ -18,7 +20,6 @@ use std::fmt::Write;
 use diagram_change::{Marked, Named, Report, Status, Subject, elements};
 use diagram_document::diff::{self, Diff, Role};
 use diagram_document::document::{Content, Document, Node, Place};
-use diagram_document::paint::{self, Still};
 use diagram_document::scene::{Draws, Element, Scene, Shape};
 use diagram_document::{Animation, marked_document};
 use diagram_format::{
@@ -32,8 +33,9 @@ use crate::{Error, hints, read};
 pub struct Stage {
     /// What the stage is. Of one file: `diagram`, `hints`, `subjects`,
     /// `scene`, `document` and `document-reveal`. Of two versions:
-    /// `diagram-before`, `diagram-after`, `subjects`, `scene-before`,
-    /// `scene-after`, `diff`, `document` and `document-animated`.
+    /// `diagram-before`, `diagram-after`, `subjects`, `union`,
+    /// `scene-before`, `scene-after`, `scene-union`, `diff` (still),
+    /// `moves` (animated), `document` and `document-animated`.
     pub name: String,
     pub text: String,
 }
@@ -86,29 +88,41 @@ pub fn probe_report(before: &str, after: &str, report: &Report) -> Result<Vec<St
         diagram_document::layout(&before.diagram),
         diagram_document::layout(&after.diagram),
     );
-    let diff = diff::diff(&scene_before, &scene_after, &marked);
+    let union = marked.union();
+    let scene_union = diagram_document::layout(union.diagram());
+    let still = diff::still(&scene_union, &union, &marked);
+    let moves = diff::diff(&scene_before, &scene_after, &marked);
     Ok(vec![
         stage("diagram-before", diagram(&before.diagram, &before.format)),
         stage("diagram-after", diagram(&after.diagram, &after.format)),
         stage("subjects", subjects(&marked)),
+        stage("union", union_text(&marked, &union)),
         stage("scene-before", scene_text(&scene_before)),
         stage("scene-after", scene_text(&scene_after)),
-        stage("diff", diff_text(&diff)),
+        stage("scene-union", scene_text(&scene_union)),
+        stage("diff", diff_text(&still)),
+        stage("moves", diff_text(&moves)),
         stage("document", document_text(&marked_document(&marked, false))),
         stage("document-animated", animated_text(&marked_document(&marked, true))),
     ])
 }
 
-/// The diff a probe of two versions writes, for a test to hold the
-/// documents it writes to: the same as [`marked_document`] paints.
-pub fn diff_of(before: &str, after: &str, report: &Report) -> Result<(Marked, Diff), Error> {
+/// The diff a probe of two versions writes, still or `animated`, for a
+/// test to hold the documents it writes to: the same as
+/// [`marked_document`] paints.
+pub fn diff_of(before: &str, after: &str, report: &Report, animated: bool) -> Result<(Marked, Diff), Error> {
     let (before, after) = (read(before)?, read(after)?);
     let marked = Marked::from_report(before.diagram.clone(), after.diagram.clone(), report.clone())?;
-    let diff = diff::diff(
-        &diagram_document::layout(&before.diagram),
-        &diagram_document::layout(&after.diagram),
-        &marked,
-    );
+    let diff = if animated {
+        diff::diff(
+            &diagram_document::layout(&before.diagram),
+            &diagram_document::layout(&after.diagram),
+            &marked,
+        )
+    } else {
+        let union = marked.union();
+        diff::still(&diagram_document::layout(union.diagram()), &union, &marked)
+    };
     Ok((marked, diff))
 }
 
@@ -459,6 +473,29 @@ pub fn subjects(marked: &Marked) -> String {
     out
 }
 
+/// Every element of the union, in the order its walk finds them: the id
+/// the union gives it, how it changed, its kind, and the subject it is, of
+/// the second version or of the first.
+pub fn union_text(marked: &Marked, union: &diagram_change::Union) -> String {
+    let mut out = String::new();
+    for (named, origin) in union.elements() {
+        let (status, version) = if origin.first {
+            (marked.status_before(&origin.id), "first")
+        } else {
+            (marked.status(&origin.id), "second")
+        };
+        let _ = writeln!(
+            out,
+            "{}\t{}\tkind={:?}\tis={}\tof={version}",
+            named.id,
+            status_word(status),
+            named.kind,
+            origin.id
+        );
+    }
+    out
+}
+
 // --- Each version laid out --------------------------------------------------
 
 fn draws(element: &Element) -> String {
@@ -577,11 +614,7 @@ fn shape(shape: &Shape) -> String {
             }
             text
         }
-        Shape::Dot(d) => format!(
-            "{}\t{at}\tstate={}",
-            if d.ring { "ring" } else { "dot" },
-            quoted(&d.state)
-        ),
+        Shape::Dot(d) => format!("{}\t{at}", if d.ring { "ring" } else { "dot" }),
     }
 }
 
@@ -617,21 +650,9 @@ fn role(role: Role) -> String {
     }
 }
 
-fn still(still: &Still) -> String {
-    match still {
-        Still::Drawn => "still=drawn".to_string(),
-        Still::Old => "still=no, the old version of a redrawn element".to_string(),
-        Still::Unmarked => "still=no, removed but unmarked".to_string(),
-        Still::Covers(id) => format!("still=no, covers\tby={id}"),
-        Still::Beside(id) => format!("still=no, runs beside\tby={id}"),
-        Still::LeadsToHidden(id) => format!("still=no, leads to a box left out\tby={id}"),
-    }
-}
-
-/// Every element of the two scenes as the diff pairs them, in the order it
-/// is drawn: its id, how it gets from the first version to the second, its
-/// status, the subject of a change it is marked as, and whether a still
-/// diff draws it, and why not when it does not.
+/// Every element of a diff in the order it is drawn: its id, how it gets
+/// from the first version to the second, its status, and the subject of a
+/// change it is marked as, or goes with.
 pub fn diff_text(diff: &Diff) -> String {
     let mut out = String::new();
     for item in &diff.elements {
@@ -640,16 +661,16 @@ pub fn diff_text(diff: &Diff) -> String {
             "{}\t{}\t{}\t{}",
             item.element.id,
             role(item.role),
-            status_word(item.status),
+            status_word(diff.status(item)),
             geometry(&item.element.shape)
         );
-        if let Some(subject) = &item.subject {
-            let _ = write!(out, "\tsubject={subject}");
+        if let Some(n) = item.subject {
+            let _ = write!(out, "\tsubject={}", diff.subjects[n].id);
         }
-        if item.ghost {
-            out.push_str("\tghost");
+        if let Some(n) = item.with {
+            let _ = write!(out, "\twith={}", diff.subjects[n].id);
         }
-        let _ = writeln!(out, "\t{}", still(&paint::still(diff, item)));
+        out.push('\n');
     }
     out
 }

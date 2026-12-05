@@ -86,16 +86,7 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
         } else {
             Point::new(rect.cx(), rect.y - DOT)
         };
-        let state = start.item.name.clone();
-        canvas.push(
-            id::START,
-            0,
-            Shape::Dot(DotShape {
-                center,
-                ring: false,
-                state,
-            }),
-        );
+        canvas.push(id::START, 0, Shape::Dot(DotShape { center, ring: false }));
         let from = if right {
             Point::new(center.x + 6, center.y)
         } else {
@@ -214,16 +205,7 @@ pub fn layout(body: &StateMachine, canvas: &mut Canvas) {
                 step + 1,
                 Shape::Line(line_shape(vec![from, to], Head::Arrow, false, Tone::Muted, None)),
             );
-            let state = state.item.name.clone();
-            canvas.push(
-                end,
-                step + 1,
-                Shape::Dot(DotShape {
-                    center,
-                    ring: true,
-                    state,
-                }),
-            );
+            canvas.push(end, step + 1, Shape::Dot(DotShape { center, ring: true }));
         }
         canvas.item(id::state(&state.item.key), step, &state.item, rect);
     }

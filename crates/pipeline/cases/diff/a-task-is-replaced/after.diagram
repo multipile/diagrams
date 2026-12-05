@@ -1,0 +1,19 @@
+// diff: added=2 removed=3 changed=0
+diagram process version=1 {
+  title "A dataset is checked and published"
+  desc "Data collects the rows, ops audits them, and nothing publishes the table yet."
+
+  column gather "Gather"
+  column review "Review"
+  column ship "Ship"
+
+  lane data "Data" badge=DAT {
+    task collect "Collect the rows" column=gather out=dataset
+    task publish "Publish the table" column=ship in=table
+  }
+  lane ops "Ops" badge=OPS {
+    task audit "Audit the rows" column=review in=dataset out=table
+  }
+
+  line collect audit
+}

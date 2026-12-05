@@ -203,6 +203,10 @@ So, by the rule:
 - Each element drawn is marked as the subject it draws, and a subject is counted and listed once, whatever draws it: a treemap's measure, drawn only as a caption, is marked there. What draws no subject is never marked: an actor's lifeline, the bar of a call answered, and a treemap's legend. A renamed actor marks the actor and not its lifeline, and a call added is marked, not the bar it opens.
 - What the file says of the whole diagram, its title, description, note and flow, is no element's, and is never marked.
 
+Under the diagram, each subject marked is listed once, in the order `diagram-change` lists its subjects, then what the first version alone had, in its order, by what the file says of it: an item by its name, what joins two by their names and then its label (`Running → Failed: crash`), the start as `start → Running`, an end as `Failed → end`, a fragment by its kind and guard (`alt [cached]`), an else case by its fragment's kind and its own guard, a treemap's measure and source by what they say. `diagram-change` names each, so that the drawing guesses nothing.
+
+A still diff draws the two versions as one diagram, which `diagram-change` makes: the second version, with every subject the first version alone had that was removed put back where it stood, in what held it and after what came before it. It is laid out as any diagram is, so each removed subject has a place of its own beside what is there now, and is drawn whole, faded and marked: a removed state among the states with the transitions into it and its end, a removed call in its place in time with its reply, a removed task stacked with the one that replaced it in its cell. Nothing marked is left out of the picture. Animated, the first version's layout moves to the second's, and what was removed fades out where it was.
+
 Each is held by a pair in [`cases/diff/`](crates/pipeline/cases/diff).
 
 `diagram_document::changed_document(&read.diagram, &report)` draws one diagram with what a report says marked, for a diagram whose file did not change though what it shows did.

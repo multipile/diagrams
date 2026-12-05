@@ -74,8 +74,13 @@ pub fn marked_document(marked: &Marked, animated: bool) -> Document {
         let animation = if animated { Animation::Reveal } else { Animation::None };
         return document(marked.diagram(), animation);
     }
-    let before = marked.before().expect("a comparison has a first version");
-    let diff = diff::diff(&layout(before), &layout(marked.diagram()), marked);
+    let diff = if animated {
+        let before = marked.before().expect("a comparison has a first version");
+        diff::diff(&layout(before), &layout(marked.diagram()), marked)
+    } else {
+        let union = marked.union();
+        diff::still(&layout(union.diagram()), &union, marked)
+    };
     paint::diff_document(&diff, animated)
 }
 
@@ -88,11 +93,12 @@ pub fn marked_document(marked: &Marked, animated: bool) -> Document {
 /// It decides nothing. An element the report does not list is drawn as
 /// unchanged, though the two versions draw it differently: still, it is
 /// the second version's, with no mark. An element the report lists as
-/// changed is marked, though both versions draw it the same. An element of
-/// the first version alone is drawn, faded, only when the report lists it,
-/// and, still, only where it muddles nothing of the second version: a box
-/// that covers one of its elements, a line that runs beside one of its
-/// lines or leads to a box left out, is only listed.
+/// changed is marked, though both versions draw it the same. Still, a
+/// subject of the first version alone is drawn only when the report lists
+/// it as removed, and then always, whole and faded: the still diff lays out
+/// the two versions as one diagram ([`Marked::union`]), so that each
+/// removed subject has a place of its own beside what the second version
+/// has, and covers nothing of it.
 /// What the report names added or changed is of the second version, and
 /// what it names removed of the first. Each element drawn is marked as the
 /// subject of a change it draws: a state's end dot and its line as the end.

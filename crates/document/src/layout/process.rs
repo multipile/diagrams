@@ -1,7 +1,10 @@
 //! A process run by several teams. Lanes run left to right, one above
 //! another, and steps are columns, in order. Each task sits where its lane
 //! meets its column, with its lane's badge, its tool, and the data it takes
-//! and gives. A line leaves a task on its right, and enters the next from
+//! and gives. A file puts one task in a cell; two versions drawn as one
+//! can put two there, such as a task removed and the one that replaced it,
+//! and they stack, in the order written, the lane as tall as its fullest
+//! cell. A line leaves a task on its right, and enters the next from
 //! its left in the same lane, or from above or below in another.
 
 use std::collections::BTreeMap;
@@ -43,7 +46,33 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
             .max(72)
             + 2 * LANE_PAD,
     );
-    let lane_h = h + 2 * LANE_PAD;
+    // How many tasks each cell holds, and so how tall each lane is.
+    let mut cells: BTreeMap<(usize, &str), i32> = BTreeMap::new();
+    let mut place: Vec<i32> = Vec::new();
+    for (task, lane) in &tasks {
+        let held = cells.entry((*lane, task.column.as_str())).or_default();
+        place.push(*held);
+        *held += 1;
+    }
+    let lane_h: Vec<i32> = (0..body.lanes.len())
+        .map(|lane| {
+            let most = cells
+                .iter()
+                .filter(|((l, _), _)| *l == lane)
+                .map(|(_, held)| *held)
+                .max()
+                .unwrap_or(1);
+            most * h + (most - 1) * LANE_PAD + 2 * LANE_PAD
+        })
+        .collect();
+    let lane_y: Vec<i32> = lane_h
+        .iter()
+        .scan(HEADER_H, |y, height| {
+            let top = *y;
+            *y += height;
+            Some(top)
+        })
+        .collect();
     let column_x: BTreeMap<&str, i32> = body
         .columns
         .iter()
@@ -57,7 +86,7 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
         .map(|(index, column)| (column.key.as_str(), index as u32))
         .collect();
     let total_w = label_w + body.columns.len() as i32 * (cell_w + GAP_COLUMN) - GAP_COLUMN + LANE_PAD;
-    let total_h = HEADER_H + body.lanes.len() as i32 * lane_h;
+    let total_h = HEADER_H + lane_h.iter().sum::<i32>();
 
     for (index, column) in body.columns.iter().enumerate() {
         let x = column_x[column.key.as_str()] - GAP_COLUMN / 4;
@@ -83,7 +112,7 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
             Shape::Region(RegionShape {
                 key: None,
                 meta: Vec::new(),
-                rect: Rect::new(0, HEADER_H + index as i32 * lane_h, total_w, lane_h),
+                rect: Rect::new(0, lane_y[index], total_w, lane_h[index]),
                 kind: RegionKind::Lane,
                 label: Some(lane.name.clone()),
                 sub: Some(lane.badge.clone()),
@@ -94,16 +123,22 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
     }
 
     let mut rects: BTreeMap<&str, (Rect, usize)> = BTreeMap::new();
-    for (task, lane) in &tasks {
+    for ((task, lane), place) in tasks.iter().zip(&place) {
         let rect = Rect::new(
             column_x[task.column.as_str()],
-            HEADER_H + *lane as i32 * lane_h + LANE_PAD,
+            lane_y[*lane] + LANE_PAD + place * (h + LANE_PAD),
             cell_w,
             h,
         );
         rects.insert(task.item.key.as_str(), (rect, *lane));
     }
 
+    // Which tasks sit under another in their cell.
+    let stacked: BTreeMap<&str, bool> = tasks
+        .iter()
+        .zip(&place)
+        .map(|((task, _), place)| (task.item.key.as_str(), *place > 0))
+        .collect();
     let focal: Vec<&str> = tasks
         .iter()
         .filter(|(task, _)| task.item.focal)
@@ -131,6 +166,11 @@ pub fn layout(body: &Process, canvas: &mut Canvas) {
                     end,
                 ]
             }
+        } else if stacked[line.to.as_str()] {
+            // A task under another in its cell is entered from its left,
+            // clear of the one above it.
+            let end = Point::new(to.x, to.cy());
+            vec![start, Point::new(mid, start.y), Point::new(mid, end.y), end]
         } else if to_lane > from_lane {
             let end = Point::new(to.cx(), to.y);
             let track = to.y - LANE_PAD / 2 - 2;

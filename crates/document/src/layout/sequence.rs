@@ -61,16 +61,13 @@ pub fn layout(body: &Sequence, canvas: &mut Canvas) {
 
     // Where each actor holds control: from a call to it, to its reply, and
     // the row of the call.
+    // Which reply answers which call is the change pile's to say, as it
+    // says for a change: the rows are the messages in the same time order.
     let mut bars: Vec<(usize, i32, i32, usize)> = Vec::new();
-    for (n, (arrow, y1)) in rows.iter().enumerate() {
-        if arrow.kind != ArrowKind::Call || arrow.from == arrow.to {
-            continue;
-        }
-        if let Some((_, y2)) = rows[n + 1..]
-            .iter()
-            .find(|(reply, _)| reply.kind == ArrowKind::Reply && reply.from == arrow.to && reply.to == arrow.from)
-        {
-            bars.push((index[arrow.to.as_str()], *y1, *y2, n));
+    for (n, answer) in id::answers(body).into_iter().enumerate() {
+        if let Some(reply) = answer {
+            let ((arrow, y1), (_, y2)) = (rows[n], rows[reply]);
+            bars.push((index[arrow.to.as_str()], y1, y2, n));
         }
     }
     let active = |actor: usize, y: i32| bars.iter().any(|(a, y1, y2, _)| *a == actor && *y1 <= y && y <= *y2);
