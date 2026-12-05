@@ -1,0 +1,13 @@
+// diff: added=3 removed=2 changed=1
+diagram sequence version=1 {
+  title "An alt is unwound"
+  desc "A calls b one of two ways, then in one run between notices."
+  actor a "a"
+  actor b "b"
+  notify a b "p"
+  call a b "x"
+  notify a b "w"
+  opt "hit" {
+    notify a b "q"
+  }
+}

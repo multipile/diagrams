@@ -10,7 +10,7 @@
 //! and its end is not; a state that comes to end is the same, and its end is
 //! added.
 
-use diagram_format::{Body, Branch, Diagram, Fragment, FragmentKind, Item, Line, Message};
+use diagram_format::{Body, Branch, Diagram, Fragment, FragmentKind, Item, Line, Message, Span};
 
 use crate::{Subject, id};
 
@@ -46,7 +46,7 @@ pub struct Named {
     pub subject: Subject,
     /// The ids of what holds it directly, the one it is drawn inside first:
     /// a step's lane, a task's lane and then its column, the box that holds
-    /// a box, or else the zone of its tier, the fragment a message or an else case is in, a
+    /// a box, or else the zone of its tier, the fragment a message or an else case is in (and, for a message in an alt's second case, its else case after it), a
     /// tree item's parent, the level just outside a level. A writer that
     /// nests elements nests each under the first; the rest only say what
     /// else holds it. Empty for an element nothing the file names holds.
@@ -56,6 +56,9 @@ pub struct Named {
     /// from 0 in the order written: of an `alt`, 0 for its first case and
     /// 1 for its `else`. None for what no fragment holds.
     pub case: Option<usize>,
+    /// The id of the reply that answers a call ([`id::answers`]). None
+    /// for any other element.
+    pub answer: Option<String>,
 }
 
 /// What kind of element a [`Named`] is.
@@ -127,6 +130,11 @@ pub(crate) struct Entry {
     /// The key or the two ends it has, whether or not another element
     /// shares them, which a report may still name it by.
     pub keyed: Option<Subject>,
+    /// Where its file writes it: the span of what it is written on, which
+    /// for the start and an end is their state, for an else case its case,
+    /// and for a tree's line the child. Nothing in a file writes the
+    /// measure and the source of a treemap apart, and they have none.
+    pub span: Span,
 }
 
 /// What every item says: its name, its second line, its look and its
@@ -151,6 +159,7 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                     let said = format!("{:?}|{}", zone.label, zone.trust);
                     let label = vec![zone.label.clone()];
                     all.shape(id::zone(index), None, ElementKind::Zone, label, None, said, vec![]);
+                    all.at(tier.span);
                 }
             }
             for held in &body.boxes {
@@ -192,6 +201,16 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
             let mut ids = id::messages(body).into_iter().zip(id::message_bases(body));
             let fragments = id::fragments(body);
             walk(&body.messages, None, &mut ids, &fragments, &mut all);
+            // Each call with the reply that answers it.
+            let messages: Vec<usize> = (0..all.entries.len())
+                .filter(|&n| all.entries[n].named.kind == ElementKind::Message)
+                .collect();
+            for (call, answer) in id::answers(body).into_iter().enumerate() {
+                if let Some(reply) = answer {
+                    let reply = all.entries[messages[reply]].named.id.clone();
+                    all.entries[messages[call]].named.answer = Some(reply);
+                }
+            }
         }
         Body::State(body) => {
             // Whether a state starts or ends is no part of the state: the
@@ -213,12 +232,14 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                     said,
                     vec![],
                 );
+                all.at(start.item.span);
             }
             for state in body.states.iter().filter(|state| state.end) {
                 // An end is there or it is not, and says nothing else.
                 let id = id::end(&state.item.key);
                 let ends = Some((id::state(&state.item.key), id.clone()));
                 all.shape(id, None, ElementKind::End, vec![], ends, String::new(), vec![]);
+                all.at(state.item.span);
             }
             let ids = id::transitions(body).into_iter().zip(id::transition_bases(body));
             for (transition, (id, base)) in body.transitions.iter().zip(ids) {
@@ -228,18 +249,21 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                 let ends = Some((id::state(&transition.from), id::state(&transition.to)));
                 let label = vec![transition.label()];
                 all.shape(id, Some(base), ElementKind::Transition, label, ends, said, vec![]);
+                all.at(transition.span);
             }
             if let Some(any) = &body.from_any {
                 let said = format!("{:?}|{:?}", any.to, any.on);
                 let label = vec![any.on.clone()];
                 let ends = Some((id::ANY.to_string(), id::state(&any.to)));
                 all.shape(id::ANY.to_string(), None, ElementKind::Any, label, ends, said, vec![]);
+                all.at(any.span);
             }
         }
         Body::Swimlane(body) => {
             for lane in &body.lanes {
                 let (said, label) = (format!("{:?}", lane.name), vec![lane.name.clone()]);
                 all.shape(id::lane(&lane.key), None, ElementKind::Lane, label, None, said, vec![]);
+                all.at(lane.span);
                 for step in &lane.steps {
                     let within = vec![id::lane(&lane.key)];
                     all.item(id::step(&step.key), ElementKind::Step, step, item_said(step), within);
@@ -261,11 +285,13 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                     said,
                     vec![],
                 );
+                all.at(column.span);
             }
             for lane in &body.lanes {
                 let said = format!("{:?}|{:?}", lane.name, lane.badge);
                 let label = vec![lane.name.clone(), lane.badge.clone()];
                 all.shape(id::lane(&lane.key), None, ElementKind::Lane, label, None, said, vec![]);
+                all.at(lane.span);
                 for task in &lane.tasks {
                     let within = vec![id::lane(&lane.key), id::column(&task.column)];
                     let said = format!(
@@ -284,6 +310,7 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                 let ends = Some((id::task(&line.from), id::task(&line.to)));
                 let said = format!("{}", line.trigger);
                 all.shape(id, Some(base), ElementKind::Handoff, vec![], ends, said, vec![]);
+                all.at(line.span);
             }
         }
         Body::Tree(body) => {
@@ -299,6 +326,7 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                         String::new(),
                         vec![],
                     );
+                    all.at(child.item.span);
                 }
             }
         }
@@ -380,7 +408,13 @@ fn walk(
     fragments: &[(&Fragment, String)],
     all: &mut Elements,
 ) {
-    let holder = || within.map(|(id, _)| id.to_string()).into_iter().collect::<Vec<_>>();
+    // A message is held by its fragment, and one in an alt's second case
+    // by its else case too.
+    let holder = || match within {
+        Some((id, case)) if case > 0 => vec![id.to_string(), id::fragment_else(id)],
+        Some((id, _)) => vec![id.to_string()],
+        None => Vec::new(),
+    };
     let case = within.map(|(_, case)| case);
     for message in messages {
         match message {
@@ -392,6 +426,7 @@ fn walk(
                 let ends = Some((id::actor(&arrow.from), id::actor(&arrow.to)));
                 let label = vec![arrow.label.clone()];
                 all.shape(id, Some(base), ElementKind::Message, label, ends, said, holder());
+                all.at(arrow.span);
                 all.entries.last_mut().unwrap().named.case = case;
             }
             Message::Fragment(fragment) => {
@@ -414,6 +449,7 @@ fn walk(
                 };
                 let label = vec![word.to_string(), guard];
                 all.shape(id.clone(), None, ElementKind::Fragment, label, None, said, holder());
+                all.at(fragment.span);
                 all.entries.last_mut().unwrap().named.case = case;
                 if let Some(second) = fragment.cases.get(1) {
                     let said = format!("{:?}", second.guard);
@@ -428,6 +464,7 @@ fn walk(
                         said,
                         within,
                     );
+                    all.at(second.span);
                 }
                 for (n, case) in fragment.cases.iter().enumerate() {
                     walk(&case.messages, Some((id, n)), ids, fragments, all);
@@ -457,9 +494,11 @@ impl Elements {
                 subject: subject.clone(),
                 within,
                 case: None,
+                answer: None,
             },
             said,
             keyed: Some(subject),
+            span: item.span,
         });
     }
 
@@ -482,10 +521,12 @@ impl Elements {
                 subject: subject.clone(),
                 within: Vec::new(),
                 case: None,
+                answer: None,
             },
             base,
             said: line_said(line),
             keyed: Some(subject),
+            span: line.span,
         });
     }
 
@@ -510,10 +551,17 @@ impl Elements {
                 ends,
                 within,
                 case: None,
+                answer: None,
             },
             said,
             keyed: None,
+            span: Span::default(),
         });
+    }
+
+    /// Says where the file writes the element found last.
+    fn at(&mut self, span: Span) {
+        self.entries.last_mut().expect("an element found").span = span;
     }
 
     /// A subject two elements share names neither: each is named by its id.

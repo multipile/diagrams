@@ -1,0 +1,22 @@
+sequenceDiagram
+  %% An alt is unwound
+  %% Drawn from diff/an-alt-is-unwound/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as a
+  participant n2 as b
+  rect rgba(45, 164, 78, 0.18)
+    n1-)n2: + p
+  end
+  n1->>n2: x
+  rect rgba(45, 164, 78, 0.18)
+    n1-)n2: + w
+  end
+  opt ~ hit
+    rect rgba(45, 164, 78, 0.18)
+      n1-)n2: + q
+    end
+  end
+  opt − miss
+    rect rgba(207, 34, 46, 0.14)
+      n1->>n2: − y
+    end
+  end

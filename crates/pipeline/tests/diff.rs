@@ -89,10 +89,10 @@ fn a_still_diff_marks_each_change_and_lists_it_under_the_diagram() {
     assert!(html.contains("data-id=\"badge:added\""));
     assert!(html.contains("data-id=\"badge:changed\""));
     assert!(
-        html.contains("ADDED: pile → diagrams · diagrams → storage · diagrams"),
+        html.contains("ADDED: diagrams · pile → diagrams · diagrams → storage"),
         "{html}"
     );
-    assert!(html.contains("REMOVED: pile → guide · guide"));
+    assert!(html.contains("REMOVED: guide · pile → guide"));
     assert!(html.contains("CHANGED: storage"));
     let png = diagram_pipeline::diff_still(&renderer, &case.before, &case.after, StillFormat::Png, &[]).unwrap();
     keep(&case.name, "png", &png);
@@ -112,7 +112,7 @@ fn an_element_that_only_moved_is_not_marked() {
     let comment = html.split("data-id=\"box:comment\"").nth(1).unwrap();
     let comment = &comment[..comment.find("</div>\n").unwrap()];
     assert!(!comment.contains("badge:"), "the moved box is marked: {comment}");
-    assert!(html.contains("CHANGED: action → comment"));
+    assert!(html.contains("CHANGED: the action → sticky comment: summary"));
 }
 
 #[test]
@@ -275,7 +275,11 @@ fn the_command_marks_the_keys_and_the_lines_it_is_given() {
     assert!(status.success());
     let html = std::fs::read_to_string(&out).unwrap();
     assert_eq!(counted(&html, "changed"), 2);
-    assert!(html.contains("CHANGED: open → approve · Pay"), "{}", case.name);
+    assert!(
+        html.contains("CHANGED: Pay · Open the refund → Approve"),
+        "{}",
+        case.name
+    );
 }
 
 #[test]
@@ -367,7 +371,7 @@ fn a_diff_marks_what_its_caller_adds_to_the_report() {
         .collect();
     assert_eq!(marked, vec!["line:cli->piles", "box:storage"]);
     let html = diagram_html::page(&document, &diagram_pipeline::Options::default());
-    assert!(html.contains("CHANGED: cli → piles · storage"), "{html}");
+    assert!(html.contains("CHANGED: storage · cli → piles"), "{html}");
     let png = renderer.still(&document, StillFormat::Png, None).unwrap();
     keep("only-the-metadata-changes-storage-marked", "png", &png);
 
@@ -413,7 +417,7 @@ fn the_diff_command_marks_the_keys_and_the_lines_it_is_given() {
     assert_eq!(counted(&run(&[]), "changed"), 0);
     let html = run(&["--changed", "storage, cli->piles"]);
     assert_eq!(counted(&html, "changed"), 2);
-    assert!(html.contains("CHANGED: cli → piles · storage"), "{html}");
+    assert!(html.contains("CHANGED: storage · cli → piles"), "{html}");
 }
 
 #[test]
@@ -485,7 +489,7 @@ fn a_diff_draws_what_its_report_says_and_decides_nothing() {
     for animated in [false, true] {
         let (counts, html) = marked(&report, animated);
         assert_eq!(counts, (0, 1, 2));
-        assert!(html.contains("CHANGED: pile → piles · pile"), "{html}");
+        assert!(html.contains("CHANGED: pile · pile → piles"), "{html}");
         assert!(html.contains("REMOVED: guide"), "{html}");
         assert!(!html.contains("data-id=\"badge:added\""));
     }
@@ -495,26 +499,19 @@ fn a_diff_draws_what_its_report_says_and_decides_nothing() {
 }
 
 #[test]
-fn a_still_diff_leaves_out_a_removed_line_that_would_muddle_the_second_version() {
-    // guide is removed where diagrams is added, so neither guide nor the
-    // line to it is drawn: the line would seem to lead to diagrams. Both
-    // are still listed under the diagram.
+fn a_still_diff_draws_a_removed_crate_beside_the_one_added() {
+    // guide is removed where diagrams is added: the still diff lays the two
+    // versions out as one, so guide and the line to it are drawn faded in a
+    // place of their own, and listed.
     let case = diff_cases().into_iter().find(|c| c.name == "a-crate-is-added").unwrap();
     let report = diagram_pipeline::compare(&case.before, &case.after).unwrap();
     let document = diagram_pipeline::diff_document(&case.before, &case.after, &report, false).unwrap();
     let ids: Vec<&str> = document.nodes.iter().filter_map(|node| node.id.as_deref()).collect();
-    assert!(!ids.contains(&"box:guide"), "{ids:?}");
-    assert!(!ids.contains(&"line:pile->guide"), "{ids:?}");
+    assert!(ids.contains(&"box:guide"), "{ids:?}");
+    assert!(ids.contains(&"line:pile->guide"), "{ids:?}");
+    assert!(ids.contains(&"box:diagrams"), "{ids:?}");
     let html = diagram_html::page(&document, &diagram_pipeline::Options::default());
-    assert!(html.contains("REMOVED: pile → guide · guide"));
-    // Animated, it still fades out.
-    let animated = diagram_pipeline::diff_document(&case.before, &case.after, &report, true).unwrap();
-    assert!(
-        animated
-            .nodes
-            .iter()
-            .any(|node| node.id.as_deref() == Some("line:pile->guide"))
-    );
+    assert!(html.contains("REMOVED: guide · pile → guide"));
 }
 
 #[test]
@@ -523,7 +520,13 @@ fn a_still_diff_puts_each_lines_badge_clear_of_every_other_line() {
     for case in diff_cases() {
         let report = diagram_pipeline::compare(&case.before, &case.after).unwrap();
         let document = diagram_pipeline::diff_document(&case.before, &case.after, &report, false).unwrap();
-        let scene = diagram_document::layout(&diagram_pipeline::read(&case.after).unwrap().diagram);
+        // The still diff draws the union of the two versions.
+        let marked = diagram_pipeline::change::Marked::compare(
+            diagram_pipeline::read(&case.before).unwrap().diagram,
+            diagram_pipeline::read(&case.after).unwrap().diagram,
+        )
+        .unwrap();
+        let scene = diagram_document::layout(marked.union().diagram());
         for node in &document.nodes {
             let (Some(id), Place::Absolute(at)) = (node.id.as_deref(), &node.place) else {
                 continue;
@@ -665,24 +668,63 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
                 ("message:storage->server:rows", "removed"),
             ],
         ),
-        // A removed actor is marked, and so are the messages to it that
-        // muddle nothing; its lifeline and bar fade unmarked.
+        // A removed actor is drawn faded, with its lifeline, and its call
+        // and the reply that answers it keep their place in time. The bar
+        // between them draws no subject, and is not marked.
         (
             "an-actor-is-removed",
             &[
                 ("actor:storage", "removed"),
                 ("message:server->server:read cache", "added"),
+                ("message:server->storage:get rows", "removed"),
                 ("message:storage->server:rows", "removed"),
             ],
         ),
-        // A state that ends is removed: its end goes with it, a subject of
-        // its own, as the transition into it does.
+        // A state that ends is removed: it is put back among the states,
+        // with its end, a subject of its own, and the transition into it.
         (
             "a-state-that-ends-is-removed",
             &[
                 ("end:failed", "removed"),
                 ("line:end:failed", "removed"),
+                ("state:failed", "removed"),
                 ("transition:running->failed:crash", "removed"),
+            ],
+        ),
+        // A task replaced in its cell: the two stack there, each with its
+        // handoffs.
+        (
+            "a-task-is-replaced",
+            &[
+                ("line:check->publish", "removed"),
+                ("line:collect->audit", "added"),
+                ("line:collect->check", "removed"),
+                ("task:audit", "added"),
+                ("task:check", "removed"),
+            ],
+        ),
+        // A removed call keeps its place in time, before the notices.
+        (
+            "a-call-gives-way-to-notices",
+            &[
+                ("message:a->b:x", "removed"),
+                ("message:b->a:ok", "removed"),
+                ("message:b->c:m1", "added"),
+                ("message:b->c:m2", "added"),
+            ],
+        ),
+        // An alt becomes an opt: its else case goes back as the second
+        // case, with its divider, its guard and the message in it.
+        (
+            "an-alt-is-unwound",
+            &[
+                ("fragment:0", "changed"),
+                ("fragment:0:else", "removed"),
+                ("fragment:0:guard", "removed"),
+                ("message:a->b:p", "added"),
+                ("message:a->b:q", "added"),
+                ("message:a->b:w", "added"),
+                ("message:a->b:y", "removed"),
             ],
         ),
         // The measure is drawn only as its caption.
@@ -699,13 +741,15 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
         // Where an element stands is no change.
         ("a-step-changes-lane", &[]),
         ("the-main-path-moves", &[]),
-        // A zone is named by the place of its tier: still, its old id is
-        // only listed, and its new one added.
+        // A zone is named by the place of its tier: its old id is only
+        // listed, since the zone is still there, and its new one added.
+        // The line the gateway took the place of is drawn removed.
         (
             "a-tier-is-inserted-before-a-zone",
             &[
                 ("box:gate", "added"),
                 ("line:gate->api", "added"),
+                ("line:web->api", "removed"),
                 ("line:web->gate", "added"),
                 ("zone:2", "added"),
             ],
@@ -823,7 +867,8 @@ fn what_draws_no_subject_fades_unmarked_with_what_it_is_drawn_for() {
     // faded, with no badge, and counted nowhere.
     let drawn = drawn_ids("an-actor-is-removed");
     assert!(drawn.iter().any(|id| id == "lifeline:storage"), "{drawn:?}");
-    assert!(drawn.iter().any(|id| id == "activation:storage:1"), "{drawn:?}");
+    // The bar goes with its call, drawn faded with it.
+    assert!(drawn.iter().any(|id| id.starts_with("activation:storage")), "{drawn:?}");
     let marked = marked_ids("an-actor-is-removed");
     assert!(
         marked
@@ -838,12 +883,136 @@ fn what_draws_no_subject_fades_unmarked_with_what_it_is_drawn_for() {
 }
 
 #[test]
-fn the_ledger_names_an_end_by_its_state_and_an_else_case_by_its_fragment() {
+fn the_ledger_names_each_subject_by_what_the_file_says_of_it() {
     let ledger = |name: &str| {
         let case = diff_cases().into_iter().find(|c| c.name == name).unwrap();
         diagram_pipeline::diff_page(&case.before, &case.after, false, &[]).unwrap()
     };
     assert!(ledger("a-state-becomes-an-end").contains("ADDED: Failed → end"));
     assert!(ledger("the-start-moves").contains("CHANGED: start → Running"));
-    assert!(ledger("an-alt-guard-changes").contains("CHANGED: ALT [MISSED]"));
+    assert!(ledger("an-alt-guard-changes").contains("CHANGED: alt [missed]"));
+    // What joins two by their names, then its label, as the file writes it.
+    assert!(
+        ledger("a-state-that-ends-is-removed").contains("REMOVED: Failed · Failed → end · Running → Failed: crash")
+    );
+    assert!(ledger("a-call-is-inserted").contains("ADDED: client → server: sign in · server → client: token"));
+    assert!(ledger("a-measure-changes").contains("CHANGED: measure: lines of Rust"));
+    // A column by its label, not by the number its place gives it.
+    assert!(ledger("a-column-is-inserted").contains("ADDED: Plan"));
+}
+
+#[test]
+fn a_still_diff_draws_every_subject_of_both_versions_and_covers_nothing() {
+    use diagram_document::diff::Role;
+    use diagram_document::scene::Shape;
+    for case in diff_cases() {
+        let (before, after) = (
+            diagram_pipeline::read(&case.before).unwrap().diagram,
+            diagram_pipeline::read(&case.after).unwrap().diagram,
+        );
+        let marked = diagram_pipeline::change::Marked::compare(before, after).unwrap();
+        let union = marked.union();
+        let diff = diagram_document::diff::still(&diagram_document::layout(union.diagram()), &union, &marked);
+        // Every subject the drawn diagram names is drawn, and every one the
+        // union put back.
+        for (_, origin) in union.elements() {
+            assert!(
+                diff.subjects
+                    .iter()
+                    .any(|subject| subject.id == origin.id && subject.first == origin.first),
+                "{}: {} is not drawn",
+                case.name,
+                origin.id
+            );
+        }
+        // Nothing removed is drawn over a box, a dot or a text the second
+        // version has: it has a place of its own.
+        let solid = |shape: &Shape| matches!(shape, Shape::Box(_) | Shape::Dot(_) | Shape::Text(_));
+        for removed in diff
+            .elements
+            .iter()
+            .filter(|item| item.role == Role::Removed && solid(&item.element.shape))
+        {
+            let a = removed.element.shape.bounds();
+            for kept in diff
+                .elements
+                .iter()
+                .filter(|item| item.role != Role::Removed && solid(&item.element.shape))
+            {
+                let b = kept.element.shape.bounds();
+                let overlaps = a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom();
+                assert!(
+                    !overlaps,
+                    "{}: {} is drawn over {}",
+                    case.name, removed.element.id, kept.element.id
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_removed_state_is_drawn_in_its_place_with_what_goes_with_it() {
+    // Failed is removed, and Cancelled is drawn where it was in the first
+    // version: in the union Failed has a place of its own, and the
+    // transition into it and its end are drawn faded with it.
+    let drawn = drawn_ids("a-state-that-ends-is-removed");
+    for id in [
+        "state:failed",
+        "transition:running->failed:crash",
+        "end:failed",
+        "line:end:failed",
+        "state:cancelled",
+    ] {
+        assert!(drawn.iter().any(|drawn| drawn == id), "{id}: {drawn:?}");
+    }
+    let case = diff_cases()
+        .into_iter()
+        .find(|c| c.name == "a-state-that-ends-is-removed")
+        .unwrap();
+    let html = diagram_pipeline::diff_page(&case.before, &case.after, false, &[]).unwrap();
+    assert!(html.contains("REMOVED: Failed · Failed → end · Running → Failed: crash"));
+    assert_eq!(counted(&html, "removed"), 3);
+}
+
+#[test]
+fn a_removed_call_and_a_removed_else_case_are_drawn_in_time_order() {
+    // A removed call keeps its place in time, before the notices that came
+    // after it, with its reply and its bar.
+    let drawn = drawn_ids("a-call-gives-way-to-notices");
+    for id in [
+        "message:a->b:x",
+        "message:b->a:ok",
+        "message:b->c:m1",
+        "message:b->c:m2",
+    ] {
+        assert!(drawn.iter().any(|drawn| drawn == id), "{id}: {drawn:?}");
+    }
+    assert!(drawn.iter().any(|id| id.starts_with("activation:")), "{drawn:?}");
+    // A removed else case goes back as its fragment's second case, with the
+    // message it held.
+    let drawn = drawn_ids("an-alt-is-unwound");
+    for id in ["fragment:0:else", "fragment:0:guard", "message:a->b:y"] {
+        assert!(drawn.iter().any(|drawn| drawn == id), "{id}: {drawn:?}");
+    }
+}
+
+#[test]
+fn a_report_that_names_a_kept_element_removed_marks_nothing() {
+    // Removed names only what the first version alone has: of a diagram
+    // compared with itself, nothing.
+    let case = cases("dependency")
+        .into_iter()
+        .find(|c| c.name.ends_with("the-cli-crates"))
+        .unwrap();
+    let diagram = diagram_pipeline::read(&case.source).unwrap().diagram;
+    let report = diagram_pipeline::Report {
+        removed: vec![diagram_pipeline::Subject::element("storage")],
+        ..Default::default()
+    };
+    let document = diagram_document::changed_document(&diagram, &report);
+    let changes = document.changes.unwrap();
+    assert_eq!((changes.added, changes.removed, changes.changed), (0, 0, 0));
+    let html = diagram_html::page(&document, &diagram_pipeline::Options::default());
+    assert!(!html.contains("data-id=\"badge:"), "an element is marked");
 }

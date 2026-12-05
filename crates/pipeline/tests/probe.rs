@@ -37,8 +37,11 @@ fn ids_line_up(name: &str, stages: &[Stage]) {
     let stage = |name: &str| stages.iter().find(|stage| stage.name == name);
     let subjects = ids(stage("subjects").unwrap());
     let scenes: Vec<&Stage> = stages.iter().filter(|stage| stage.name.starts_with("scene")).collect();
+    // The union's scene names each element as the union does, which is not
+    // always as its own version does: the union stage says which it is.
+    let versions: Vec<&&Stage> = scenes.iter().filter(|stage| stage.name != "scene-union").collect();
     let mut drawn: BTreeSet<String> = BTreeSet::new();
-    for scene in &scenes {
+    for scene in &versions {
         for line in scene.text.lines().skip(1) {
             let fields: Vec<&str> = line.split('\t').collect();
             if fields[1] == "draws=whole" {
@@ -70,8 +73,34 @@ fn ids_line_up(name: &str, stages: &[Stage]) {
         }
     }
     let base = |id: &str| id.strip_suffix("@before").unwrap_or(id).to_string();
+    if let (Some(union), Some(scene)) = (stage("union"), stage("scene-union")) {
+        let named: BTreeSet<&str> = union
+            .text
+            .lines()
+            .map(|line| line.split('\t').next().unwrap())
+            .collect();
+        for line in scene.text.lines().skip(1) {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields[1] == "draws=whole" {
+                assert!(
+                    named.contains(fields[0]),
+                    "{name}: the union's scene draws {}, which it names not",
+                    fields[0]
+                );
+            }
+        }
+        for subject in named_in(union, "is") {
+            assert!(
+                subjects.contains(subject.as_str()),
+                "{name}: the union has {subject}, which is no subject"
+            );
+        }
+    }
     let mut diff_ids: BTreeSet<String> = BTreeSet::new();
-    if let Some(diff) = stage("diff") {
+    for diff in stages
+        .iter()
+        .filter(|stage| stage.name == "diff" || stage.name == "moves")
+    {
         for subject in named_in(diff, "subject") {
             assert!(
                 subjects.contains(subject.as_str()),
@@ -228,9 +257,12 @@ fn a_probe_of_two_versions_says_what_each_stage_made_of_a_change() {
             "diagram-before",
             "diagram-after",
             "subjects",
+            "union",
             "scene-before",
             "scene-after",
+            "scene-union",
             "diff",
+            "moves",
             "document",
             "document-animated"
         ]
@@ -246,11 +278,11 @@ fn a_probe_of_two_versions_says_what_each_stage_made_of_a_change() {
         .lines()
         .map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
-            (fields[0], fields[2], *fields.last().unwrap())
+            (fields[0], fields[1], fields[2])
         })
         .collect();
-    assert!(diff.contains(&("box:b", "changed", "still=drawn")), "{diff:?}");
-    assert!(diff.contains(&("box:a", "same", "still=drawn")), "{diff:?}");
+    assert!(diff.contains(&("box:b", "kept", "changed")), "{diff:?}");
+    assert!(diff.contains(&("box:a", "kept", "same")), "{diff:?}");
     assert!(text("document").contains("box:b\t"), "{}", text("document"));
     assert!(
         text("document").contains("\tbadge=badge:changed "),
@@ -260,53 +292,47 @@ fn a_probe_of_two_versions_says_what_each_stage_made_of_a_change() {
     assert!(text("document").ends_with("changes\tadded=0\tremoved=0\tchanged=1\n"));
 }
 
-/// The diff stage's still verdict for `id` in a pair of `cases/diff/`.
-fn still_of(pair: &str, id: &str) -> String {
+/// The still diff's line for `id` in a pair of `cases/diff/`: its role,
+/// its status and its subject.
+fn still_of(pair: &str, id: &str) -> Option<String> {
     let dir = cases_dir().join("diff").join(pair);
     let before = std::fs::read_to_string(dir.join("before.diagram")).unwrap();
     let after = std::fs::read_to_string(dir.join("after.diagram")).unwrap();
     let stages = probe(Some(&before), &after).unwrap();
     let diff = &stages.iter().find(|stage| stage.name == "diff").unwrap().text;
-    let line = diff
-        .lines()
+    diff.lines()
         .find(|line| line.split('\t').next() == Some(id))
-        .unwrap_or_else(|| panic!("{pair}: no {id} in\n{diff}"));
-    line.split('\t')
-        .skip_while(|field| !field.starts_with("still="))
-        .collect::<Vec<_>>()
-        .join("\t")
+        .map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            format!("{} {}", fields[1], fields[2])
+        })
 }
 
 #[test]
-fn the_diff_stage_says_why_a_still_diff_leaves_each_element_out() {
-    assert_eq!(
-        still_of("a-crate-is-added", "line:pile->guide"),
-        "still=no, leads to a box left out\tby=box:guide"
-    );
-    assert_eq!(
-        still_of("a-tier-is-inserted-before-a-zone", "line:web->api"),
-        "still=no, runs beside\tby=line:web->gate"
-    );
-    assert_eq!(
-        still_of("a-tier-is-inserted-before-a-zone", "zone:1"),
-        "still=no, covers\tby=line:web->gate"
-    );
-    assert_eq!(
-        still_of("a-state-that-ends-is-removed", "state:failed"),
-        "still=no, covers\tby=state:cancelled"
-    );
-    assert_eq!(
-        still_of("an-actor-is-removed", "message:server->storage:get rows"),
-        "still=no, runs beside\tby=message:server->server:read cache"
-    );
-    // A removal the report leaves out is no part of the second version.
+fn a_still_diff_draws_every_removed_subject_where_the_union_put_it_back() {
+    for (pair, id) in [
+        ("a-state-that-ends-is-removed", "state:failed"),
+        ("a-state-that-ends-is-removed", "end:failed"),
+        ("a-state-that-ends-is-removed", "transition:running->failed:crash"),
+        ("an-actor-is-removed", "actor:storage"),
+        ("an-actor-is-removed", "message:server->storage:get rows"),
+        ("an-actor-is-removed", "message:storage->server:rows"),
+        ("a-call-gives-way-to-notices", "message:a->b:x"),
+        ("a-call-gives-way-to-notices", "message:b->a:ok"),
+        ("a-task-is-replaced", "task:check"),
+        ("an-alt-is-unwound", "fragment:0:else"),
+        ("an-alt-is-unwound", "message:a->b:y"),
+        ("a-crate-is-added", "line:pile->guide"),
+    ] {
+        assert_eq!(still_of(pair, id).as_deref(), Some("removed removed"), "{pair}: {id}");
+    }
+    // A removal the report leaves out is no part of the union.
     let diagram = |third: &str| {
         format!("diagram dependency version=1 {{\n  title \"t\"\n  desc \"d\"\n  box a\n  box b\n{third}  line a b\n}}")
     };
     let stages = probe_report(&diagram("  box c\n"), &diagram(""), &Report::default()).unwrap();
     let diff = &stages.iter().find(|stage| stage.name == "diff").unwrap().text;
-    let line = diff.lines().find(|line| line.starts_with("box:c\t")).unwrap();
-    assert!(line.ends_with("\tstill=no, removed but unmarked"), "{line}");
+    assert!(!diff.lines().any(|line| line.starts_with("box:c\t")), "{diff}");
 }
 
 #[test]
@@ -317,8 +343,8 @@ fn a_probe_writes_the_documents_the_pipeline_paints() {
         let before = std::fs::read_to_string(dir.join(pair).join("before.diagram")).unwrap();
         let after = std::fs::read_to_string(dir.join(pair).join("after.diagram")).unwrap();
         let report = diagram_pipeline::compare(&before, &after).unwrap();
-        let (marked, diff) = diff_of(&before, &after, &report).unwrap();
         for animated in [false, true] {
+            let (marked, diff) = diff_of(&before, &after, &report, animated).unwrap();
             assert_eq!(
                 paint::diff_document(&diff, animated),
                 marked_document(&marked, animated),

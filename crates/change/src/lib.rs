@@ -4,7 +4,9 @@
 //! and changed, as a [`Report`] of [`Subject`]s, plain data its caller
 //! reads, and may change, and the [`Status`] a report gives an element.
 //! A [`Marked`] diagram is a diagram with how each element changed, which
-//! `diagram-document` draws: a plain diagram is marked with nothing.
+//! `diagram-document` draws: a plain diagram is marked with nothing. Its
+//! [`Union`] is the two versions as one diagram, what was removed put back
+//! where it stood, for a drawing to lay out.
 //!
 //! A subject names an element the same way in every version of a diagram,
 //! and whoever reports it: an element by its key, a line by the keys of its
@@ -33,9 +35,11 @@
 mod compare;
 pub mod id;
 mod named;
+mod union;
 
-pub use compare::{DiffError, Marked, compare};
+pub use compare::{Change, DiffError, Marked, compare};
 pub use named::{ElementKind, Named, elements};
+pub use union::{Origin, Union};
 
 /// What a [`Report`] names: an element or a line of a diagram.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]

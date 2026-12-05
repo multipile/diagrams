@@ -400,7 +400,4 @@ pub struct DotShape {
     pub center: Point,
     /// A ringed dot, where a state machine ends; a filled one, where it starts.
     pub ring: bool,
-    /// The name of the state it starts or ends, which the ledger calls it
-    /// by. It draws nothing.
-    pub state: String,
 }

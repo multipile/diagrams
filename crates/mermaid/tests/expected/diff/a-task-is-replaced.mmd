@@ -1,0 +1,25 @@
+flowchart LR
+  %% A dataset is checked and published
+  %% Drawn from diff/a-task-is-replaced/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["Gather"]
+  n2["Review"]
+  n3["Ship"]
+  subgraph n4 ["Data · DAT"]
+    n5["Collect the rows<br>in Gather"]
+    n6["Publish the table<br>in Ship"]
+  end
+  subgraph n7 ["Ops · OPS"]
+    n8["− Check the rows<br>in Review"]
+    n9["+ Audit the rows<br>in Review"]
+  end
+  n1 ~~~ n2
+  n2 ~~~ n3
+  n5 -->|"−"| n8
+  n8 -->|"−"| n6
+  n5 -->|"+"| n9
+  classDef added fill:#2da44e33,stroke:#2da44e,stroke-width:2px
+  class n9 added
+  classDef removed fill:#cf222e1a,stroke:#cf222e,stroke-width:2px,stroke-dasharray:5 3
+  class n8 removed
+  linkStyle 4 stroke:#2da44e,stroke-width:2px
+  linkStyle 2,3 stroke:#cf222e,stroke-width:2px,stroke-dasharray:5 3

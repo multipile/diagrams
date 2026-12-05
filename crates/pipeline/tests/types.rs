@@ -784,6 +784,32 @@ mod process {
     }
 
     #[test]
+    fn two_tasks_in_one_cell_stack_and_their_lane_grows() {
+        // A file puts one task in a cell; two versions drawn as one put a
+        // task removed and the one that replaced it in the same cell.
+        let case = cases("process")
+            .into_iter()
+            .find(|c| c.name.ends_with("a-dataset-is-published"))
+            .unwrap();
+        let mut diagram = diagram_pipeline::read(&case.source).unwrap().diagram;
+        let Body::Process(body) = &mut diagram.body else {
+            unreachable!()
+        };
+        let mut twin = body.lanes[0].tasks[0].clone();
+        twin.item.key = "twin".to_string();
+        let (lane, first) = (body.lanes[0].key.clone(), body.lanes[0].tasks[0].item.key.clone());
+        body.lanes[0].tasks.insert(1, twin);
+        let plain = diagram_document::layout(&diagram_pipeline::read(&case.source).unwrap().diagram);
+        let scene = diagram_document::layout(&diagram);
+        let (a, b) = (rect(&scene, &format!("task:{first}")), rect(&scene, "task:twin"));
+        assert_eq!(a.x, b.x, "they share a column");
+        assert!(a.bottom() < b.y, "the second is under the first");
+        let band = rect(&scene, &format!("lane:{lane}"));
+        assert!(inside(a, band) && inside(b, band), "both are in their lane");
+        assert!(band.h > rect(&plain, &format!("lane:{lane}")).h, "the lane grows");
+    }
+
+    #[test]
     fn a_task_shows_its_lanes_badge_its_tool_and_its_data() {
         let case = cases("process")
             .into_iter()
