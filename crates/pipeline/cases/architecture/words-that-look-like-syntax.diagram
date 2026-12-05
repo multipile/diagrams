@@ -1,0 +1,15 @@
+diagram architecture version=1 {
+  title "Words that look like syntax"
+  desc "Each box, zone and line says what a writer of another format could take for its own syntax, which must be drawn as written."
+  flow right
+
+  box end "``` fence" sub="--> end; click x"
+  box graph "<script>x</script>" sub="say \"hi\" #1; 50%%"
+  box class "a\u{200B}b {c} [d] |e|"
+
+  tier end
+  tier graph class zone="subgraph \"x\" end"
+
+  line end graph label="%%{init}%%"
+  line graph class label="-->|x|" kind=async
+}

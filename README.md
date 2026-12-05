@@ -1,6 +1,6 @@
 # diagrams
 
-multipile's diagrams, from a file to a picture. A diagram is a `.diagram` file, written in [KDL](https://kdl.dev), that says what a diagram shows and never where. This repository reads it, paints it into one complete document, and writes that document as a self-contained HTML page with its CSS and its animation, or renders it to a still or an animated image with [takumi](https://github.com/kane50613/takumi), with no browser and nothing parsed.
+multipile's diagrams, from a file to a picture. A diagram is a `.diagram` file, written in [KDL](https://kdl.dev), that says what a diagram shows and never where. This repository reads it, paints it into one complete document, and writes that document as a self-contained HTML page with its CSS and its animation, or renders it to a still or an animated image with [takumi](https://github.com/kane50613/takumi), with no browser and nothing parsed. It also writes a diagram, or a change to one, as [Mermaid](https://mermaid.js.org), which GitHub and other review platforms draw by themselves, so that no picture has to be stored or hosted.
 
 > [!NOTE]
 > **multipile is in early development.** Commands, file formats and output can still change between releases. Try it, and [tell us what you find](https://github.com/multipile/diagrams/issues).
@@ -26,7 +26,8 @@ diagram dependency version=1 {
 .diagram ─ format ─▶ diagram ─ document ─▶ document ─┬─ html   ─▶ a page, or an element to embed
                                                      └─ render ─▶ takumi's nodes ─▶ PNG, WebP, GIF, APNG
 
-two diagrams ─ change ─▶ a marked diagram ─ document ─▶ the document of the change
+two diagrams ─ change ─▶ a marked diagram ─┬─ document ─▶ the document of the change
+                                           └─ mermaid  ─▶ Mermaid, which the platform lays out and draws
 ```
 
 | Step | Crate | What it does |
@@ -36,10 +37,11 @@ two diagrams ─ change ─▶ a marked diagram ─ document ─▶ the document
 | Document | [`diagram-document`](crates/document) | Lays the diagram out by its type's rules, and paints it into its complete document: every node placed and styled down to its colours, borders and fonts, lines drawn as boxes, and every animation (a reveal, or the diff of two versions) a track of keyframes. It hints where the file's own choice draws worse than another would. |
 | Page | [`diagram-html`](crates/html) | Writes the document as HTML that loads and runs nothing: a whole page, or one element to embed. Each node is a `<div>` with its style inline, and each track CSS keyframes. |
 | Picture | [`diagram-render`](crates/render) | Builds the document as takumi's nodes, property by property, and renders it to PNG or WebP, or frame by frame to an animated GIF, WebP or APNG. Takumi parses no HTML, SVG or CSS. |
+| Mermaid | [`diagram-mermaid`](crates/mermaid) | Writes a marked diagram, plain or a change, as Mermaid text: every type as the Mermaid kind closest to it, and a change as the second version with what only the first had put back, each element marked `+`, `−` or `~` in its label and coloured where Mermaid allows. It reads no layout. Every id is its own and every label written with Mermaid's entity codes, so nothing a file says becomes Mermaid syntax. |
 | End to end | [`diagram-pipeline`](crates/pipeline) | The steps as one call, the `diagram` command, and the tests that run every case through every step. |
 | — | [`diagram-report`](crates/report) | No step: every case as one self-contained page, for whoever develops the diagrams. Each case drawn, each pair drawn still and animated, and every stage probed, with any id followed through every stage that names it. The same cases give the same page, byte for byte, and it loads nothing. |
 
-A page and a picture of one document show the same thing: the renderer works out each frame from the same tracks the page's keyframes are written from, on the same curves.
+A page and a picture of one document show the same thing: the renderer works out each frame from the same tracks the page's keyframes are written from, on the same curves. Mermaid is not written from the document: Mermaid lays it out, so it shows what the file says, and can look nothing like the page or the picture.
 
 ## The format
 
@@ -106,6 +108,8 @@ nix run github:multipile/diagrams -- render my.diagram -o my.png          # a pi
 nix run github:multipile/diagrams -- render my.diagram -o my.gif          # revealed, element by element
 nix run github:multipile/diagrams -- render my.diagram -o my.html         # a page that loads nothing
 nix run github:multipile/diagrams -- diff before.diagram after.diagram -o change.gif
+nix run github:multipile/diagrams -- mermaid my.diagram                    # Mermaid, printed
+nix run github:multipile/diagrams -- mermaid before.diagram after.diagram  # the change, marked
 ```
 
 `check` also gives hints: where the file's own choice draws worse than another it could make, at its line and column, with what to write instead. Boxes across the flow go in the order the file writes them: an architecture diagram's tiers as each `tier` lists them, and a dependency diagram's ranks as its `box`es come. A tier or a rank whose boxes, in another order, would have fewer lines cross, touch or run together is hinted with that order (`tier-order-crosses`, `rank-order-crosses`). A hint never stops a file from being drawn, and it is drawn as written.
@@ -123,7 +127,18 @@ my.diagram: architecture, read
 nix run github:multipile/diagrams -- render my.diagram -o my.png --changed 'storage,cli->storage'
 ```
 
-`diff --changed <keys>` takes the same list, and adds those to what the two files say changed.
+`diff --changed <keys>` takes the same list, and adds those to what the two files say changed. `mermaid` takes one file, or two versions, and `--changed` as `render` and `diff` do, and prints the Mermaid, or writes it to `-o <file>`.
+
+| Type | Mermaid |
+| --- | --- |
+| architecture, dependency, tree | `flowchart`, by the diagram's flow: a zone and a box that holds boxes are subgraphs, a store a cylinder |
+| swimlane, process | `flowchart LR`: a lane is a subgraph of its steps or tasks; a process's columns are a row in their order, and each task names its column |
+| nested | `flowchart TB`: each level a subgraph of the next |
+| treemap | `flowchart TB`: the measure a subgraph of the parts, each with its value |
+| sequence | `sequenceDiagram`, with `opt`, `loop`, `alt` and `else`; a marked message in a band of its mark's colour |
+| state | `stateDiagram-v2`: the start and each end `[*]`, and `any` a state of its own |
+
+What Mermaid has no way to show is left out: a focus, a look other than a store's, a trust boundary, a message's link colour, the main path, a task's data and a part's short name. `diagram_mermaid::write` says which it left out of each diagram.
 
 ### From Rust
 
@@ -135,6 +150,7 @@ diagram-format = { git = "https://github.com/multipile/diagrams", rev = "<commit
 diagram-document = { git = "https://github.com/multipile/diagrams", rev = "<commit>" }
 diagram-html = { git = "https://github.com/multipile/diagrams", rev = "<commit>" }
 diagram-render = { git = "https://github.com/multipile/diagrams", rev = "<commit>" }   # only to render pictures
+diagram-mermaid = { git = "https://github.com/multipile/diagrams", rev = "<commit>" }  # only to write Mermaid
 ```
 
 ```rust
@@ -161,6 +177,14 @@ let document = diagram_document::diff_document(&before, &after, &report, false)?
 ```
 
 A report names an element by its key (`Subject::Element`), a line by the keys of its two ends (`Subject::Line`), and anything a file names by no key, such as a lane or a message, by the id `diagram-change` gives it (`Subject::Shape`). Added and changed name elements of the second version, and removed the first's. The drawing decides nothing: an element the report does not list is drawn as unchanged, though the two versions draw it differently, and one it lists as changed is marked, though they draw it the same. Each element drawn is marked as the subject of a change it draws, by the rule [below](#what-counts-as-a-change): the start and each end are subjects of their own, which a report names by id (`Subject::shape("start")`, `Subject::shape("end:done")`), so marking a state marks neither. What draws no subject, such as an actor's lifeline, is never marked.
+
+A change, or a plain diagram, is written as Mermaid from the same marked diagram:
+
+```rust
+let marked = diagram_change::Marked::from_report(before, after, report)?; // or Marked::plain(diagram)
+let written = diagram_mermaid::write(&marked, &diagram_mermaid::Options { source: Some("my.diagram".into()) });
+println!("```mermaid\n{}```\n{}", written.text, diagram_mermaid::legend(&written.marks));
+```
 
 ### What counts as a change
 

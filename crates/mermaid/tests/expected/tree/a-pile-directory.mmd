@@ -1,0 +1,16 @@
+flowchart TB
+  %% What a pile's .pile directory holds
+  %% Drawn from tree/a-pile-directory.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1[".pile/<br>:/.pile"]
+  n2["config<br>kind, version, id, name"]
+  n3["intent.md<br>why it is one thing"]
+  n4["diagrams/"]
+  n5["crates.diagram"]
+  n6["flow.diagram"]
+  n7["links.toml<br>a declaration file"]
+  n1 --- n2
+  n1 --- n3
+  n1 --- n4
+  n1 --- n7
+  n4 --- n5
+  n4 --- n6

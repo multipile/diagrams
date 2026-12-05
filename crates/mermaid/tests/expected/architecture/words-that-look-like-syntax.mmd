@@ -1,0 +1,10 @@
+flowchart LR
+  %% Words that look like syntax
+  %% Drawn from architecture/words-that-look-like-syntax.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["subgraph #34;x#34; end"]
+    n3["#60;script#62;x#60;/script#62;<br>say #34;hi#34; #35;1#59; 50#37;#37;"]
+    n4["ab #123;c#125; #91;d#93; #124;e#124;"]
+  end
+  n2["#96;#96;#96; fence<br>--#62; end#59; click x"]
+  n2 -->|"#37;#37;#123;init#125;#37;#37;"| n3
+  n3 -.->|"--#62;#124;x#124;"| n4

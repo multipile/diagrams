@@ -1,0 +1,28 @@
+flowchart LR
+  %% How a diagram is added to a repository
+  %% CI passing is what lets the author merge.
+  %% Drawn from process/a-diagram-is-added.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["Write"]
+  n2["Read"]
+  n3["Render"]
+  n4["Check"]
+  n5["Commit"]
+  subgraph n6 ["Author · AUT"]
+    n7["Write the file<br>editor<br>in Write"]
+    n8["Merge it<br>gh pr merge<br>in Commit"]
+  end
+  subgraph n9 ["pipeline · PIP"]
+    n10["Read the file<br>diagram check<br>in Read"]
+    n11["Render it<br>diagram render<br>in Render"]
+  end
+  subgraph n12 ["CI · CIX"]
+    n13["Check every file<br>nix flake check<br>in Check"]
+  end
+  n1 ~~~ n2
+  n2 ~~~ n3
+  n3 ~~~ n4
+  n4 ~~~ n5
+  n7 --> n10
+  n10 --> n11
+  n11 --> n13
+  n13 ==> n8

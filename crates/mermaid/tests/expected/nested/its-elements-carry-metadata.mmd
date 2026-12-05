@@ -1,0 +1,8 @@
+flowchart TB
+  %% Where a request is allowed, and by which rule
+  %% Drawn from nested/its-elements-carry-metadata.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["the network"]
+    subgraph n2 ["the cluster<br>eu-west"]
+      n3["the namespace<br>orders"]
+    end
+  end

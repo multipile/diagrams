@@ -1,0 +1,27 @@
+flowchart TB
+  %% How the cli crates depend on one another
+  %% A line points from a crate to a crate it depends on.
+  %% Drawn from diff/a-crate-is-added/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["pile<br>crates/pile"]
+  n2["piles<br>crates/piles"]
+  n3["graph<br>crates/graph"]
+  n4["− guide<br>crates/guide"]
+  n5["+ diagrams<br>crates/diagrams"]
+  n6["~ storage<br>crates/storage"]
+  n1 --> n2
+  n1 --> n3
+  n1 -->|"−"| n4
+  n1 -->|"+"| n5
+  n1 --> n6
+  n2 --> n6
+  n3 --> n6
+  n3 --> n2
+  n5 -->|"+"| n6
+  classDef added fill:#2da44e33,stroke:#2da44e,stroke-width:2px
+  class n5 added
+  classDef removed fill:#cf222e1a,stroke:#cf222e,stroke-width:2px,stroke-dasharray:5 3
+  class n4 removed
+  classDef changed fill:#d4a72c33,stroke:#d4a72c,stroke-width:2px
+  class n6 changed
+  linkStyle 3,8 stroke:#2da44e,stroke-width:2px
+  linkStyle 2 stroke:#cf222e,stroke-width:2px,stroke-dasharray:5 3

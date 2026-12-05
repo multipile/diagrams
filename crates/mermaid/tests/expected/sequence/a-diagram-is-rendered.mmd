@@ -1,0 +1,21 @@
+sequenceDiagram
+  %% How a diagram file becomes a picture
+  %% A file with findings renders nothing.
+  %% Drawn from sequence/a-diagram-is-rendered.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as you<br>a person or an agent
+  participant n2 as pipeline<br>diagram render
+  participant n3 as format
+  participant n4 as html
+  participant n5 as render<br>takumi
+  n1->>n2: render
+  n2->>n3: read
+  alt has findings
+    n3-->>n2: findings
+  else else
+    n3-->>n2: diagram
+    n2->>n4: build page
+    n4-->>n2: html
+    n2->>n5: render
+    n5-->>n2: png
+  end
+  n2-->>n1: picture

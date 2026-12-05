@@ -1,0 +1,13 @@
+sequenceDiagram
+  %% A sign-in, and the trace it was drawn from
+  %% Drawn from sequence/it-carries-a-metadata-block.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as browser
+  participant n2 as app
+  participant n3 as identity
+  n1->>n2: sign in
+  n2->>n3: check password
+  n3-->>n2: valid
+  opt first sign-in
+    n2->>n2: create profile
+  end
+  n2-->>n1: session

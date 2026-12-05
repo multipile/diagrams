@@ -1,0 +1,12 @@
+flowchart TB
+  %% A site's pages, and the file behind each
+  %% Drawn from tree/its-elements-carry-metadata.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["home"]
+  n2["guide"]
+  n3["install"]
+  n4["first steps"]
+  n5["reference"]
+  n1 --- n2
+  n1 --- n5
+  n2 --- n3
+  n2 --- n4

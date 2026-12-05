@@ -1,0 +1,14 @@
+flowchart TB
+  %% How the site crates depend on one another
+  %% A line points from a crate to a crate it depends on.
+  %% Drawn from diff/a-box-gains-a-line/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["site<br>crates/site"]
+  n2["render<br>crates/render"]
+  n3["format<br>crates/format"]
+  n4["fonts<br>crates/fonts"]
+  n1 --> n2
+  n2 --> n3
+  n1 --> n4
+  n2 -->|"+"| n4
+  n3 -->|"+"| n4
+  linkStyle 3,4 stroke:#2da44e,stroke-width:2px

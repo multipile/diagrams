@@ -1,0 +1,14 @@
+flowchart LR
+  %% How the diagram crates depend on one another
+  %% Drawn from dependency/the-diagram-crates.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["pipeline<br>crates/pipeline"]
+  n2["render<br>crates/render"]
+  n3["html<br>crates/html"]
+  n4["format<br>crates/format"]
+  n5["takumi"]
+  n1 --> n2
+  n1 --> n3
+  n1 --> n4
+  n2 --> n3
+  n2 --> n5
+  n3 --> n4

@@ -1,0 +1,9 @@
+flowchart TB
+  %% How the crates depend on one another
+  %% Drawn from diff/only-the-metadata-changes/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["cli<br>crates/cli"]
+  n2["piles<br>crates/piles"]
+  n3["storage<br>crates/storage"]
+  n1 --> n2
+  n1 --> n3
+  n2 --> n3

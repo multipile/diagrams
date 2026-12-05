@@ -1,0 +1,14 @@
+stateDiagram-v2
+  %% An issue on a board
+  %% Drawn from state/an-issue.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  direction LR
+  state "Backlog" as n1
+  state "In progress" as n2
+  state "Done" as n3
+  [*] --> n1
+  n3 --> [*]
+  n1 --> n2 : start
+  n2 --> n2 : commit
+  n2 --> n1 : pause
+  n2 --> n3 : close
+  n1 --> n3 : drop #91;not planned#93;

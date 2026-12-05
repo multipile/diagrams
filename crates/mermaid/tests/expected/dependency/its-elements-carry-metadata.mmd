@@ -1,0 +1,15 @@
+flowchart TB
+  %% Four crates, each tied to what it stands for
+  %% A host that knows piles reads pile:id and pile:edge. The diagram only carries them.
+  %% Drawn from dependency/its-elements-carry-metadata.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["command"]
+  n2["reader"]
+  n3["writer"]
+  n4["model"]
+  n5["serde"]
+  n1 --> n2
+  n1 --> n3
+  n2 --> n4
+  n3 --> n4
+  n4 --> n5
+  n4 -.->|"cycle"| n1

@@ -1,0 +1,19 @@
+flowchart LR
+  %% A dataset is checked and published
+  %% Drawn from diff/a-lane-badge-changes/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["Gather"]
+  n2["Review"]
+  n3["Ship"]
+  subgraph n4 ["~ Data · DTA"]
+    n5["Collect the rows<br>in Gather"]
+    n6["Publish the table<br>in Ship"]
+  end
+  subgraph n7 ["Ops · OPS"]
+    n8["Check the rows<br>in Review"]
+  end
+  n1 ~~~ n2
+  n2 ~~~ n3
+  n5 --> n8
+  n8 --> n6
+  classDef changed fill:#d4a72c33,stroke:#d4a72c,stroke-width:2px
+  class n4 changed

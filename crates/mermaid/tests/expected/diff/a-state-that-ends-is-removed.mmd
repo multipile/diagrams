@@ -1,0 +1,21 @@
+stateDiagram-v2
+  %% A job in a queue
+  %% Drawn from diff/a-state-that-ends-is-removed/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  direction LR
+  state "Waiting" as n1
+  state "Running" as n2
+  state "Done" as n3
+  state "− Failed" as n4
+  state "Cancelled" as n5
+  state "any state" as n6
+  [*] --> n1
+  n3 --> [*]
+  n4 --> [*] : − end
+  n5 --> [*]
+  n1 --> n2 : start
+  n2 --> n3 : finish
+  n2 --> n4 : − crash
+  n2 --> n1 : retry
+  n6 --> n5 : cancel
+  classDef removed fill:#cf222e1a,stroke:#cf222e,stroke-width:2px,stroke-dasharray:5 3
+  class n4 removed

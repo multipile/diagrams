@@ -1,0 +1,11 @@
+stateDiagram-v2
+  %% An order, and the code that moves it
+  %% Drawn from state/it-carries-a-metadata-block.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  direction LR
+  state "Placed" as n1
+  state "Paid" as n2
+  state "Shipped" as n3
+  [*] --> n1
+  n3 --> [*]
+  n1 --> n2 : pay
+  n2 --> n3 : ship

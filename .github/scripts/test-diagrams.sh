@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Render every case as a picture, store each new picture in a branch of this
 # repository under the SHA-256 of its bytes, and show them all in the pull
-# request's description, between two markers.
+# request's description, between two markers. Write every case as Mermaid
+# too, and show it in a comment of its own, which GitHub draws.
 #
 #   test-diagrams.sh <diagram command> <cases directory>
 #
@@ -88,12 +89,60 @@ done
 count=$(wc -l <"$manifest")
 echo "rendered $count pictures"
 
+# Every case and pair as Mermaid, in one comment, each group folded, so a
+# review sees GitHub draw each one, beside the pictures in the description.
+mermaid_marker='<!-- test-diagrams-mermaid -->'
+mermaid=$work/mermaid.md
+{
+	echo "$mermaid_marker"
+	echo "### Test diagrams as Mermaid"
+	echo
+	echo "Every case in \`crates/pipeline/cases/\`, written by \`diagram mermaid\` at ${HEAD_SHA:-this commit} and drawn by GitHub. A pair is its second version, with what changed marked: + added, − removed, ~ changed."
+	echo
+	cut -f1 "$manifest" | awk '!seen[$0]++' | while read -r group; do
+		echo "<details><summary>$group</summary>"
+		echo
+		awk -F'\t' -v g="$group" '$1 == g && $3 == "still" { print $2 }' "$manifest" | while read -r name; do
+			if [ "$group" = diff ]; then
+				"$diagram" mermaid "$cases/diff/$name/before.diagram" "$cases/diff/$name/after.diagram" -o "$work/case.mmd"
+			else
+				"$diagram" mermaid "$cases/$group/$name.diagram" -o "$work/case.mmd"
+			fi
+			echo "**$name**"
+			echo
+			echo '```mermaid'
+			cat "$work/case.mmd"
+			echo '```'
+			echo
+		done
+		echo "</details>"
+		echo
+	done
+} >"$mermaid"
+written=$(grep -c '^```mermaid$' "$mermaid" || true)
+echo "wrote $written cases as Mermaid"
+
 if [ "$publish" != true ]; then
 	echo "::notice::The pictures were rendered but not published: this pull request's token cannot write to the repository (a pull request from a fork)."
 	exit 0
 fi
 
 : "${REPO:?}" "${PR_NUMBER:?}" "${HEAD_SHA:?}"
+
+# The Mermaid comment: the one this script wrote before, edited, or a new one.
+if [ "$(jq -Rs 'length' "$mermaid")" -ge "$body_limit" ]; then
+	echo "::warning::the cases as Mermaid would pass GitHub's limit of $body_limit characters for a comment; not shown"
+else
+	jq -Rs '{body: .}' "$mermaid" >"$work/mermaid.json"
+	comment=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
+		--jq ".[] | select(.body | startswith(\"$mermaid_marker\")) | .id" | head -n1)
+	if [ -n "$comment" ]; then
+		gh api -X PATCH "repos/$REPO/issues/comments/$comment" --input "$work/mermaid.json" --silent
+	else
+		gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" --input "$work/mermaid.json" --silent
+	fi
+	echo "showed $written cases as Mermaid in a comment on #$PR_NUMBER"
+fi
 
 # The tip of the branch, or nothing when there is no branch yet. A missing
 # ref makes gh print an error body, so only a commit id counts.

@@ -1,0 +1,8 @@
+flowchart TB
+  %% Where the server trusts what it is sent
+  %% Drawn from nested/trust-zones.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["the internet"]
+    subgraph n2 ["the edge<br>TLS"]
+      n3["the API<br>authenticated"]
+    end
+  end

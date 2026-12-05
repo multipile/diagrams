@@ -1,0 +1,14 @@
+flowchart LR
+  %% A refund, and how long each step may take
+  %% Drawn from swimlane/its-elements-carry-metadata.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["Support"]
+    n2["Open the refund"]
+    n3["Tell the customer"]
+  end
+  subgraph n4 ["Finance"]
+    n5["Approve"]
+    n6["Pay"]
+  end
+  n2 --> n5
+  n5 -->|"approved"| n6
+  n6 -->|"paid"| n3

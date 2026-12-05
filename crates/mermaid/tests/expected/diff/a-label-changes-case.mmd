@@ -1,0 +1,11 @@
+flowchart LR
+  %% A web app and its API
+  %% Drawn from diff/a-label-changes-case/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["cloud"]
+    n3["api"]
+    n4[("database")]
+  end
+  n2["web app"]
+  n2 -->|"~ calls"| n3
+  n3 -->|"~ Reads"| n4
+  linkStyle 0,1 stroke:#d4a72c,stroke-width:2px

@@ -14,6 +14,8 @@ usage:
                                                or the diagram revealed (.gif .apng, or .webp with --reveal)
   diagram diff <before> <after> -o <out>       the two versions as a page or a picture, changes marked,
                                                or the first becoming the second (.gif .apng)
+  diagram mermaid [<before>] <file> [-o <out>]  the diagram as Mermaid, or two versions of it with
+                                               the changes marked; printed, or written to <out>
   diagram probe [<before>] <file> [-o <dir>]  what every stage holds of a diagram, or of two
                                                versions of one, as text: one <stage>.txt a stage
                                                in <dir>; without -o, every stage printed, each
@@ -220,6 +222,34 @@ fn run(args: &[String]) -> Result<(), String> {
                     .map_err(|error| fail(error.into()))?,
             };
             std::fs::write(out, bytes).map_err(|error| format!("{out}: {error}"))
+        }
+        "mermaid" => {
+            if flags.reveal || flags.at.is_some() {
+                return Err(format!(
+                    "Mermaid is still: mermaid takes no --reveal or --at\n\n{USAGE}"
+                ));
+            }
+            let changed: Vec<&str> = flags.changed.iter().map(String::as_str).collect();
+            let written = match flags.files.as_slice() {
+                [path] => {
+                    diagram_pipeline::mermaid(&read(path)?, &changed, Some(path)).map_err(|error| fail(path, error))?
+                }
+                [before, after] => {
+                    let (b, a) = (read(before)?, read(after)?);
+                    diagram_pipeline::read(&b).map_err(|error| fail(before, error))?;
+                    diagram_pipeline::read(&a).map_err(|error| fail(after, error))?;
+                    diagram_pipeline::diff_mermaid(&b, &a, &changed, Some(after))
+                        .map_err(|error| fail(&format!("{before} → {after}"), error))?
+                }
+                _ => return Err(USAGE.to_string()),
+            };
+            match flags.out.as_deref() {
+                Some(out) => std::fs::write(out, &written.text).map_err(|error| format!("{out}: {error}")),
+                None => {
+                    print!("{}", written.text);
+                    Ok(())
+                }
+            }
         }
         "probe" => {
             if flags.reveal || flags.at.is_some() {

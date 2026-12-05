@@ -4,7 +4,10 @@
 //! (`diagram-html`) or rendered as a picture (`diagram-render`). Both
 //! outputs are written from the same document, so they show the same thing.
 //! A change between two versions is told by a report of `diagram-change`,
-//! re-exported as [`change`].
+//! re-exported as [`change`]. A diagram, or a change to one, is also written
+//! as Mermaid (`diagram-mermaid`), which reads no document: Mermaid lays it
+//! out, so it shows what the file says, and not how the page or the picture
+//! look.
 //!
 //! The end-to-end tests of this repository live with this crate, in
 //! `tests/`, and the diagrams they run are in `cases/`. [`probe`] writes
@@ -19,6 +22,7 @@ pub use diagram_change::{self as change, Report, Subject};
 pub use diagram_document::{self as document, Animation, Document, Hint};
 pub use diagram_format::{self as format, Diagram, Finding, Findings, Read};
 pub use diagram_html::{self as html, Options};
+pub use diagram_mermaid::{self as mermaid, Written};
 pub use diagram_render::{self as render, MotionFormat, Renderer, StillFormat};
 
 #[derive(Debug)]
@@ -210,4 +214,39 @@ pub fn diff_at(
     changed: &[&str],
 ) -> Result<Vec<u8>, Error> {
     Ok(renderer.still(&compared_document(before, after, true, changed)?, format, Some(at_ms))?)
+}
+
+/// A diagram file as Mermaid, with the elements and the lines in `changed`
+/// marked changed, as [`changed_document`] takes them: `&[]` marks nothing.
+/// `name` is what the Mermaid says it was drawn from.
+pub fn mermaid(source: &str, changed: &[&str], name: Option<&str>) -> Result<Written, Error> {
+    let diagram = read(source)?.diagram;
+    let marked = if changed.is_empty() {
+        diagram_change::Marked::plain(diagram)
+    } else {
+        let report = Report {
+            changed: changed.iter().map(|named| subject(named)).collect(),
+            ..Report::default()
+        };
+        diagram_change::Marked::from_report(diagram.clone(), diagram, report)?
+    };
+    Ok(diagram_mermaid::write(&marked, &mermaid_options(name)))
+}
+
+/// Two versions of a diagram file as Mermaid: the second, with what
+/// [`compare`] says changed marked, and each of `changed` as changed too.
+pub fn diff_mermaid(before: &str, after: &str, changed: &[&str], name: Option<&str>) -> Result<Written, Error> {
+    let mut report = compare(before, after)?;
+    for named in changed {
+        report.change(subject(named));
+    }
+    let (before, after) = (read(before)?, read(after)?);
+    let marked = diagram_change::Marked::from_report(before.diagram, after.diagram, report)?;
+    Ok(diagram_mermaid::write(&marked, &mermaid_options(name)))
+}
+
+fn mermaid_options(name: Option<&str>) -> diagram_mermaid::Options {
+    diagram_mermaid::Options {
+        source: name.map(String::from),
+    }
 }

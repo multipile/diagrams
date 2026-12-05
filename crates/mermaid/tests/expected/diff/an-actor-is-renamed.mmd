@@ -1,0 +1,10 @@
+sequenceDiagram
+  %% A page read through a cache
+  %% Drawn from diff/an-actor-is-renamed/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as ~ browser
+  participant n2 as server
+  participant n3 as storage
+  n1->>n2: read page
+  n2->>n3: get rows
+  n3-->>n2: rows
+  n2-->>n1: page

@@ -1,0 +1,14 @@
+sequenceDiagram
+  %% A read answered from the cache or storage
+  %% Drawn from diff/an-alt-guard-changes/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as client
+  participant n2 as server
+  participant n3 as storage
+  n1->>n2: read
+  alt cached
+    n2->>n2: read cache
+  else ~ missed
+    n2->>n3: get
+    n3-->>n2: rows
+  end
+  n2-->>n1: page

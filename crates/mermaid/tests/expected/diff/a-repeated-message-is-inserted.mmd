@@ -1,0 +1,14 @@
+sequenceDiagram
+  %% A client asks a server twice
+  %% Drawn from diff/a-repeated-message-is-inserted/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as client
+  participant n2 as server
+  rect rgba(45, 164, 78, 0.18)
+    n1->>n2: + ask
+  end
+  rect rgba(45, 164, 78, 0.18)
+    n2-->>n1: + ok
+  end
+  n1->>n2: hello
+  n1->>n2: ask
+  n2-->>n1: ok

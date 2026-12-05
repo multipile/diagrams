@@ -1,0 +1,13 @@
+flowchart LR
+  %% A shop, and who owns each part
+  %% Each box and line says who owns it, in metadata the diagram keeps and never reads.
+  %% Drawn from architecture/its-elements-carry-metadata.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["storefront"]
+  subgraph n2 ["orders"]
+    n3["checkout"]
+  end
+  n4[("database")]
+  n5["mailer"]
+  n1 -->|"HTTP"| n2
+  n2 -->|"write"| n4
+  n2 -.->|"event"| n5

@@ -1,0 +1,16 @@
+flowchart TB
+  %% The size of each pile of the cli
+  %% Drawn from diff/a-part-grows/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["files"]
+    n2["~ pile<br>400"]
+    n3["piles<br>90"]
+    n4["graph<br>60"]
+    n5["storage<br>45"]
+    n6["guide<br>30"]
+    n7["journeys<br>8"]
+    n8["tap formula<br>3"]
+    n9["other<br>2"]
+  end
+  n10["source: pile list, 2026-11-11"]
+  classDef changed fill:#d4a72c33,stroke:#d4a72c,stroke-width:2px
+  class n2 changed

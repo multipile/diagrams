@@ -1,0 +1,11 @@
+flowchart TB
+  %% How the site crates depend on one another
+  %% A line points from a crate to a crate it depends on.
+  %% Drawn from diff/a-store-is-written/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["site<br>crates/site"]
+  n2["render<br>crates/render"]
+  n3[("~ cache<br>crates/cache")]
+  n1 --> n2
+  n2 --> n3
+  classDef changed fill:#d4a72c33,stroke:#d4a72c,stroke-width:2px
+  class n3 changed

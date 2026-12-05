@@ -1,0 +1,21 @@
+stateDiagram-v2
+  %% A diagram file, as the pipeline sees it
+  %% Only a file that reads is ever rendered.
+  %% Drawn from state/a-diagram-file.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  direction LR
+  state "Written<br>a .diagram file" as n1
+  state "Read<br>a diagram" as n2
+  state "Refused<br>has findings" as n3
+  state "Rendered" as n4
+  state "Stale<br>edited since" as n5
+  state "Deleted" as n6
+  state "any state" as n7
+  [*] --> n1
+  n6 --> [*]
+  n1 --> n2 : read
+  n1 --> n3 : read #91;breaks a rule#93;
+  n3 --> n1 : fix
+  n2 --> n4 : render
+  n4 --> n5 : edit
+  n5 --> n4 : render
+  n7 --> n6 : git rm

@@ -1,0 +1,17 @@
+flowchart LR
+  %% How a command reads a repository
+  %% No command runs git. Every read goes through the storage interface.
+  %% Drawn from architecture/a-command-reads-a-repository.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["outside the binary"]
+    n7["git"]
+  end
+  n2["cli<br>a command"]
+  n3["piles<br>which piles there are"]
+  subgraph n4 ["storage<br>the Storage interface"]
+    n5["git backend"]
+    n6["memory backend<br>in tests"]
+  end
+  n2 -->|"discover"| n3
+  n3 -->|"declarations"| n4
+  n2 -->|"every read"| n4
+  n5 --> n7

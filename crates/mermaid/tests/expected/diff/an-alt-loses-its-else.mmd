@@ -1,0 +1,19 @@
+sequenceDiagram
+  %% A read answered from the cache or storage
+  %% Drawn from diff/an-alt-loses-its-else/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as client
+  participant n2 as server
+  participant n3 as storage
+  n1->>n2: read
+  opt ~ cached
+    n2->>n2: read cache
+  end
+  opt − missed
+    rect rgba(207, 34, 46, 0.14)
+      n2->>n3: − get
+    end
+    rect rgba(207, 34, 46, 0.14)
+      n3-->>n2: − rows
+    end
+  end
+  n2-->>n1: page

@@ -1,0 +1,12 @@
+flowchart LR
+  %% A refund, and the runbook it follows
+  %% Drawn from swimlane/it-carries-a-metadata-block.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["Support"]
+    n2["Open the refund"]
+    n3["Tell the customer"]
+  end
+  subgraph n4 ["Finance"]
+    n5["Pay"]
+  end
+  n2 --> n5
+  n5 -->|"paid"| n3

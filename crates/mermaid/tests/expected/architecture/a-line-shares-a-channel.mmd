@@ -1,0 +1,13 @@
+flowchart LR
+  %% How the blog's parts talk to one another
+  %% Drawn from architecture/a-line-shares-a-channel.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["blog-ui<br>what a reader sees"]
+  n2["posts<br>serves the posts"]
+  n3["auth<br>proves who an author is"]
+  n4[("db<br>Postgres")]
+  n5[("cache<br>Redis")]
+  n1 -->|"posts"| n2
+  n1 -->|"sign in"| n3
+  n2 -->|"read"| n4
+  n2 -->|"hot posts"| n5
+  n3 -->|"sessions"| n4

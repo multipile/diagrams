@@ -1,0 +1,16 @@
+flowchart TB
+  %% How the cli crates depend on one another
+  %% A line points from a crate to a crate it depends on.
+  %% Drawn from dependency/the-cli-crates.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["pile<br>crates/pile"]
+  n2["piles<br>crates/piles"]
+  n3["graph<br>crates/graph"]
+  n4["guide<br>crates/guide"]
+  n5["storage<br>crates/storage"]
+  n1 --> n2
+  n1 --> n3
+  n1 --> n4
+  n1 --> n5
+  n2 --> n5
+  n3 --> n5
+  n3 --> n2

@@ -1,0 +1,14 @@
+flowchart TB
+  %% How far a change to a layout reaches
+  %% Drawn from nested/how-far-a-change-reaches.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["pages showing diagrams"]
+    subgraph n2 ["the cli"]
+      subgraph n3 ["the diagrams"]
+        subgraph n4 ["the pipeline"]
+          subgraph n5 ["the document crate"]
+            n6["one layout"]
+          end
+        end
+      end
+    end
+  end

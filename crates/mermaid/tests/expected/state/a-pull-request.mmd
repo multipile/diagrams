@@ -1,0 +1,16 @@
+stateDiagram-v2
+  %% A pull request into a protected main
+  %% Drawn from state/a-pull-request.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  state "Draft" as n1
+  state "Ready" as n2
+  state "Approved" as n3
+  state "Merged" as n4
+  state "Closed" as n5
+  [*] --> n1
+  n4 --> [*]
+  n5 --> [*]
+  n1 --> n2 : ready
+  n2 --> n3 : approve
+  n3 --> n2 : push / dismiss
+  n3 --> n4 : merge
+  n2 --> n5 : close

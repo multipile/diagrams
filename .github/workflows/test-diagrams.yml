@@ -1,13 +1,14 @@
 name: test diagrams
 
 # Every case rendered, and shown in the pull request's description, so a
-# review sees what a change does to the pictures.
+# review sees what a change does to the pictures; and every case written as
+# Mermaid, in a comment GitHub draws, so it sees what it does to the Mermaid.
 on:
   pull_request:
 
 permissions:
   contents: write # the pictures, stored on the assets/test-diagrams branch
-  pull-requests: write # the gallery, in the description
+  pull-requests: write # the gallery, in the description, and the cases as Mermaid, in a comment
 
 concurrency:
   group: test-diagrams-${{ github.event.pull_request.number }}
