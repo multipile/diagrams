@@ -104,6 +104,23 @@ impl Diff {
         item.subject.map_or(Status::Same, |n| self.subjects[n].status)
     }
 
+    /// Whether `item` carries its subject's badge: each subject has one,
+    /// on the element that draws it whole, such as an else case's divider
+    /// and not its guard, or an end's dot and not the line into it. A part
+    /// carries it only when nothing draws its subject whole, such as a
+    /// treemap's caption of its measure.
+    pub fn badged(&self, item: &DiffElement) -> bool {
+        match &item.element.draws {
+            Draws::Subject => true,
+            Draws::PartOf { .. } => !self.elements.iter().any(|other| {
+                other.role != Role::Old
+                    && other.subject == item.subject
+                    && matches!(other.element.draws, Draws::Subject)
+            }),
+            Draws::Layout { .. } => false,
+        }
+    }
+
     /// Whether a still diff draws `item`: every element but the first
     /// version of one drawn anew, which only an animated diff has.
     pub fn drawn_still(&self, item: &DiffElement) -> bool {
