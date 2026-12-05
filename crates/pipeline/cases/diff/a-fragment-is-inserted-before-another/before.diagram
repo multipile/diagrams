@@ -1,0 +1,14 @@
+diagram sequence version=1 {
+  title "A page read until it is fresh"
+  desc "The client reads a page, and reads it again while it is stale."
+
+  actor client "client"
+  actor server "server"
+
+  call client server "read"
+  reply server client "page"
+  loop "while stale" {
+    call client server "read again"
+    reply server client "page"
+  }
+}

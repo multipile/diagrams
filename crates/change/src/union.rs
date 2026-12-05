@@ -21,9 +21,8 @@
 //! What the first version alone had and nothing marks removed is not put
 //! back: it is no part of the change. Two things have no place to go back
 //! to, and are left out: a zone removed from a tier the drawn diagram
-//! still has, which is what a zone named by its place is when a tier is
-//! inserted before it, and a dependency diagram's removed cycle when the
-//! drawn diagram has a cycle of its own.
+//! still has, since a tier has one zone, and a dependency diagram's
+//! removed cycle when the drawn diagram has a cycle of its own.
 //!
 //! A union may hold what no file may say, such as two tasks in one cell,
 //! or an `opt` with a second case: whatever lays it out takes it as it is.

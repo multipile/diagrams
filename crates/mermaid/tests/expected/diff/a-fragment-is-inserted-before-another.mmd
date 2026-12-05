@@ -1,0 +1,19 @@
+sequenceDiagram
+  %% A page read until it is fresh
+  %% Drawn from diff/a-fragment-is-inserted-before-another/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as client
+  participant n2 as server
+  opt + no token
+    rect rgba(45, 164, 78, 0.18)
+      n1->>n2: + sign in
+    end
+    rect rgba(45, 164, 78, 0.18)
+      n2-->>n1: + token
+    end
+  end
+  n1->>n2: read
+  n2-->>n1: page
+  loop while stale
+    n1->>n2: read again
+    n2-->>n1: page
+  end

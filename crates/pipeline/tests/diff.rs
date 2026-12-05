@@ -731,8 +731,8 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
         // Where an element stands is no change.
         ("a-step-changes-lane", &[]),
         ("the-main-path-moves", &[]),
-        // A zone is named by the place of its tier: its old id is only
-        // listed, since the zone is still there, and its new one added.
+        // A zone is named by the place of its tier, and lined up by what
+        // it says: the cloud is the same zone, though its tier moved on.
         // The line the gateway took the place of is drawn removed.
         (
             "a-tier-is-inserted-before-a-zone",
@@ -741,7 +741,6 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
                 ("line:gate->api", "added"),
                 ("line:web->api", "removed"),
                 ("line:web->gate", "added"),
-                ("zone:2", "added"),
             ],
         ),
     ];
