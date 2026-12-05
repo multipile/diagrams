@@ -1,0 +1,19 @@
+flowchart LR
+  %% How a benchmark publishes a dataset
+  %% Drawn from process/a-dataset-is-published.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["Run"]
+  n2["Grade"]
+  n3["Publish"]
+  subgraph n4 ["Runner · RUN"]
+    n5["Run the tasks<br>harbor<br>in Run"]
+  end
+  subgraph n6 ["Grader · GRD"]
+    n7["Score each run<br>grader<br>in Grade"]
+  end
+  subgraph n8 ["Report · REP"]
+    n9["Publish the page<br>pages<br>in Publish"]
+  end
+  n1 ~~~ n2
+  n2 ~~~ n3
+  n5 --> n7
+  n7 --> n9

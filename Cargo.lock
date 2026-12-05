@@ -231,6 +231,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagram-mermaid"
+version = "0.1.0"
+dependencies = [
+ "diagram-change",
+ "diagram-format",
+]
+
+[[package]]
 name = "diagram-pipeline"
 version = "0.1.0"
 dependencies = [
@@ -238,6 +246,7 @@ dependencies = [
  "diagram-document",
  "diagram-format",
  "diagram-html",
+ "diagram-mermaid",
  "diagram-render",
  "gif",
  "png",

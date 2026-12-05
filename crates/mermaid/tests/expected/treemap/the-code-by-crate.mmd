@@ -1,0 +1,10 @@
+flowchart TB
+  %% Where the code of the diagrams is
+  %% Drawn from treemap/the-code-by-crate.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["lines of Rust"]
+    n2["html<br>2400"]
+    n3["format<br>1500"]
+    n4["pipeline<br>600"]
+    n5["render<br>250"]
+  end
+  n6["source: wc -l of each crate, 2026-11-11"]

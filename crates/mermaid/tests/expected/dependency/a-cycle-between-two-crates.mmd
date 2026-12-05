@@ -1,0 +1,11 @@
+flowchart TB
+  %% A cycle the build has to break
+  %% Drawn from dependency/a-cycle-between-two-crates.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["app"]
+  n2["api"]
+  n3["model"]
+  n4["store"]
+  n1 --> n2
+  n2 --> n3
+  n3 --> n4
+  n4 -.->|"cycle"| n2

@@ -1,0 +1,12 @@
+flowchart LR
+  %% A change reaches main
+  %% Drawn from diff/a-step-changes-lane/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["Author"]
+    n2["Push"]
+  end
+  subgraph n3 ["Reviewer"]
+    n4["Approve"]
+    n5["Merge"]
+  end
+  n2 --> n4
+  n4 --> n5

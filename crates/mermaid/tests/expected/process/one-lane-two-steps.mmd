@@ -1,0 +1,11 @@
+flowchart LR
+  %% A process one team runs alone
+  %% Drawn from process/one-lane-two-steps.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["Plan"]
+  n2["Act"]
+  subgraph n3 ["Team · TEA"]
+    n4["Draft the plan<br>in Plan"]
+    n5["Carry it out<br>in Act"]
+  end
+  n1 ~~~ n2
+  n4 --> n5

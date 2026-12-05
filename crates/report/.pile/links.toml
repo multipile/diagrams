@@ -3,7 +3,7 @@ version = "gitpile/1"
 [[edges]]
 type = "relies-on"
 target = "@pipeline"
-title = "draws each case, still and animated, and probes every stage of it with"
+title = "draws each case, still and animated, writes it as Mermaid, and probes every stage of it with"
 
 [[edges]]
 type = "relies-on"

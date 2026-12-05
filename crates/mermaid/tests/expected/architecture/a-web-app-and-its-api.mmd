@@ -1,0 +1,16 @@
+flowchart TB
+  %% Who talks to the API
+  %% Drawn from architecture/a-web-app-and-its-api.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["clients"]
+    n3["web app"]
+    n4["mobile app<br>iOS and Android"]
+  end
+  subgraph n2 ["the service"]
+    n5["API<br>REST"]
+  end
+  n6[("index<br>sqlite or postgres")]
+  n7[("blob store<br>files or S3")]
+  n3 -->|"HTTP"| n5
+  n4 -->|"HTTP"| n5
+  n5 -->|"query"| n6
+  n5 -.->|"write"| n7

@@ -1,0 +1,13 @@
+flowchart LR
+  %% A report, and the schedule it runs on
+  %% Drawn from process/it-carries-a-metadata-block.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["Load"]
+  n2["Write"]
+  subgraph n3 ["Data · DAT"]
+    n4["Load the sales<br>in Load"]
+  end
+  subgraph n5 ["Analysts · ANA"]
+    n6["Write the report<br>in Write"]
+  end
+  n1 ~~~ n2
+  n4 --> n6

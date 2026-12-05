@@ -1,0 +1,9 @@
+flowchart TB
+  %% Three crates, and what the diagram should show
+  %% Drawn from dependency/it-carries-a-metadata-block.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["command"]
+  n2["reader"]
+  n3["model"]
+  n1 --> n2
+  n1 --> n3
+  n2 --> n3

@@ -1,0 +1,14 @@
+sequenceDiagram
+  %% A read answered from the cache
+  %% Drawn from sequence/a-cached-answer.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as client
+  participant n2 as server
+  participant n3 as storage
+  n1->>n2: read pile
+  n2->>n2: check cache
+  opt cache miss
+    n2->>n3: get blobs
+    n3-->>n2: blobs
+    n2->>n2: fill cache
+  end
+  n2-->>n1: pile

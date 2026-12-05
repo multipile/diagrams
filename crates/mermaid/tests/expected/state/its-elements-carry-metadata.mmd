@@ -1,0 +1,15 @@
+stateDiagram-v2
+  %% An order, and the table each state is kept in
+  %% Drawn from state/its-elements-carry-metadata.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  direction LR
+  state "Placed" as n1
+  state "Paid" as n2
+  state "Shipped" as n3
+  state "Cancelled" as n4
+  [*] --> n1
+  n3 --> [*]
+  n4 --> [*]
+  n1 --> n2 : pay
+  n2 --> n3 : ship
+  n1 --> n4 : cancel
+  n2 --> n4 : cancel / refund

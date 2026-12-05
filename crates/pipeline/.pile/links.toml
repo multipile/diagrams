@@ -27,5 +27,10 @@ title = "renders the document as a picture with"
 
 [[edges]]
 type = "relies-on"
+target = "@mermaid"
+title = "writes a diagram, or a change to one, as Mermaid with"
+
+[[edges]]
+type = "relies-on"
 target = "@cases"
 title = "runs its end-to-end tests on the diagrams of"

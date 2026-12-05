@@ -1,0 +1,21 @@
+flowchart LR
+  %% A dataset is checked and published
+  %% Drawn from diff/a-column-is-inserted/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["+ Plan"]
+  n2["Gather"]
+  n3["Review"]
+  n4["Ship"]
+  subgraph n5 ["Data · DAT"]
+    n6["Collect the rows<br>in Gather"]
+    n7["Publish the table<br>in Ship"]
+  end
+  subgraph n8 ["Ops · OPS"]
+    n9["Check the rows<br>in Review"]
+  end
+  n1 ~~~ n2
+  n2 ~~~ n3
+  n3 ~~~ n4
+  n6 --> n9
+  n9 --> n7
+  classDef added fill:#2da44e33,stroke:#2da44e,stroke-width:2px
+  class n1 added

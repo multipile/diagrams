@@ -1,0 +1,8 @@
+flowchart LR
+  %% A shop, and when it was last reviewed
+  %% Drawn from architecture/it-carries-a-metadata-block.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["storefront"]
+  n2["orders"]
+  n3[("database")]
+  n1 -->|"HTTP"| n2
+  n2 -->|"write"| n3

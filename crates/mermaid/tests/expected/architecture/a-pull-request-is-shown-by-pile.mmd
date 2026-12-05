@@ -1,0 +1,12 @@
+flowchart LR
+  %% How a pull request is shown by pile
+  %% Drawn from architecture/a-pull-request-is-shown-by-pile.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["pull request"]
+  n2["the action<br>generate-pile-diff-action"]
+  n3["pile gitdiff<br>the cli"]
+  n4["sticky comment"]
+  n5["review agent"]
+  n1 -->|"opened"| n2
+  n2 -->|"run"| n3
+  n2 -->|"markdown"| n4
+  n2 -.->|"prompt"| n5

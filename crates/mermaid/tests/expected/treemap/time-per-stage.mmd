@@ -1,0 +1,10 @@
+flowchart TB
+  %% Where a render spends its time
+  %% Drawn from treemap/time-per-stage.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["milliseconds per animation"]
+    n2["rasterise<br>410.5"]
+    n3["encode GIF<br>220.25"]
+    n4["layout<br>12.5"]
+    n5["read<br>1.5"]
+  end
+  n6["source: one reveal of a dependency diagram"]

@@ -13,6 +13,9 @@ use crate::{Kind, Shown};
 
 const STYLE: &str = include_str!("page.css");
 const SCRIPT: &str = include_str!("page.js");
+/// Mermaid, which the script draws each case's Mermaid with: empty when the
+/// build was given none (see `build.rs`).
+const MERMAID: &str = include_str!(concat!(env!("OUT_DIR"), "/mermaid.js"));
 
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -177,6 +180,27 @@ fn picture(caption: &str, mime: &str, bytes: &Result<Vec<u8>, String>, alt: &str
     }
 }
 
+/// A case's Mermaid: drawn by the script when the case is shown, since
+/// Mermaid measures what it draws and a hidden case measures nothing, and
+/// as text under it. A page without Mermaid shows the text only.
+fn mermaid(text: &Result<String, String>) -> String {
+    let caption = "<h3>Mermaid</h3>";
+    match text {
+        Err(error) => format!(
+            "<div class=\"card\">{caption}<pre class=\"error\">{}</pre></div>",
+            escape(error)
+        ),
+        Ok(text) if MERMAID.is_empty() => format!(
+            "<div class=\"card mermaid\">{caption}<p class=\"none\">This page was built without Mermaid, so the text is not drawn: build it with <code>nix build .#report</code>, or in <code>nix develop</code>.</p><pre class=\"mermaid-text\">{}</pre></div>",
+            escape(text)
+        ),
+        Ok(text) => format!(
+            "<div class=\"card mermaid\">{caption}<div class=\"mermaid-drawn img\"></div><details><summary>Text</summary><pre class=\"mermaid-text\">{}</pre></details></div>",
+            escape(text)
+        ),
+    }
+}
+
 fn section(shown: &Shown) -> String {
     let case = &shown.case;
     let key = case.key();
@@ -228,6 +252,9 @@ fn section(shown: &Shown) -> String {
             ));
         }
         out.push_str("</div></div>");
+        if let Some(text) = &shown.mermaid {
+            out.push_str(&mermaid(text));
+        }
     }
     let _ = write!(
         out,
@@ -359,7 +386,13 @@ pub(crate) fn page(shown: &[Shown]) -> String {
         out.push_str(&section(item));
         out.push('\n');
     }
-    out.push_str("</main>\n</div>\n<script>\n");
+    out.push_str("</main>\n</div>\n");
+    if !MERMAID.is_empty() {
+        out.push_str("<script>\n");
+        out.push_str(MERMAID);
+        out.push_str("\n</script>\n");
+    }
+    out.push_str("<script>\n");
     out.push_str(SCRIPT);
     out.push_str("</script>\n</body>\n</html>\n");
     out

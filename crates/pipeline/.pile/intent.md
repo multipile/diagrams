@@ -1,4 +1,4 @@
-The only place that knows every step: a diagram file taken to a page or a picture in one call.
+The only place that knows every step: a diagram file taken to a page, a picture or Mermaid in one call.
 
 What belongs here is the steps as one call, the `diagram` command over it, the probe, which writes what every step holds of a diagram as text, and the end-to-end tests, which say what each type promises of a diagram taken through every step. Anything one step can do alone does not belong here, and neither does a diagram file.
 

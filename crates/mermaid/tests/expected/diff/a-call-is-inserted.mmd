@@ -1,0 +1,16 @@
+sequenceDiagram
+  %% A page read through a server
+  %% Drawn from diff/a-call-is-inserted/after.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  participant n1 as client
+  participant n2 as server
+  participant n3 as storage
+  rect rgba(45, 164, 78, 0.18)
+    n1->>n2: + sign in
+  end
+  rect rgba(45, 164, 78, 0.18)
+    n2-->>n1: + token
+  end
+  n1->>n2: read
+  n2->>n3: load
+  n3-->>n2: rows
+  n2-->>n1: page

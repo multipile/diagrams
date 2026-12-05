@@ -18,6 +18,7 @@ diagram-change.workspace = true
 diagram-document.workspace = true
 diagram-html.workspace = true
 diagram-render.workspace = true
+diagram-mermaid.workspace = true
 
 [dev-dependencies]
 png.workspace = true

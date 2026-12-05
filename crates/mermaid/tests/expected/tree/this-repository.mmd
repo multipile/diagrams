@@ -1,0 +1,20 @@
+flowchart LR
+  %% How this repository is laid out
+  %% Drawn from tree/this-repository.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["diagrams"]
+  n2["crates/"]
+  n3["format/"]
+  n4["document/"]
+  n5["html/"]
+  n6["render/"]
+  n7["pipeline/"]
+  n8["cases/<br>in crates/pipeline"]
+  n9["flake.nix"]
+  n1 --- n2
+  n1 --- n8
+  n1 --- n9
+  n2 --- n3
+  n2 --- n4
+  n2 --- n5
+  n2 --- n6
+  n2 --- n7

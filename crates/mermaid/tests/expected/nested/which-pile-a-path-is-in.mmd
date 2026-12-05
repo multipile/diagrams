@@ -1,0 +1,11 @@
+flowchart TB
+  %% Which pile a file of the renderer is in
+  %% A path is in the nearest pile at or above it, and in no other.
+  %% Drawn from nested/which-pile-a-path-is-in.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["the git repository"]
+    subgraph n2 ["@diagrams<br>:/"]
+      subgraph n3 ["@html<br>:/crates/html"]
+        n4["layout/<br>:/crates/html/src/layout"]
+      end
+    end
+  end

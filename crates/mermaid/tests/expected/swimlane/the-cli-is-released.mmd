@@ -1,0 +1,18 @@
+flowchart LR
+  %% How a release of the cli reaches Homebrew
+  %% Drawn from swimlane/the-cli-is-released.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["Maintainer"]
+    n2["Tag a version"]
+  end
+  subgraph n3 ["cli CI"]
+    n4["Build binaries<br>every platform"]
+    n5["Publish release"]
+  end
+  subgraph n6 ["tap bot"]
+    n7["Open tap PR<br>the formula"]
+    n8["Merge"]
+  end
+  n2 -->|"v0.x.y"| n4
+  n4 --> n5
+  n5 -->|"dispatch"| n7
+  n7 --> n8

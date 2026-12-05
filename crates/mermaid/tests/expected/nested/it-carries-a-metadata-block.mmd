@@ -1,0 +1,8 @@
+flowchart TB
+  %% Where a request is allowed, and who signed it off
+  %% Drawn from nested/it-carries-a-metadata-block.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["the network"]
+    subgraph n2 ["the cluster<br>eu-west"]
+      n3["the namespace<br>orders"]
+    end
+  end

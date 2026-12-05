@@ -1,6 +1,6 @@
 //! Every case of `crates/pipeline/cases/` shown as one self-contained page,
 //! for whoever develops the diagrams: each case's picture, a pair's still
-//! and animated diff, its source, and what every stage of the pipeline
+//! and animated diff, its Mermaid, drawn, its source, and what every stage of the pipeline
 //! holds of it, as the probes write it, with any id followed through every
 //! stage that names it.
 //!
@@ -8,7 +8,9 @@
 //! group and their name, every picture embedded as it is rendered, and
 //! nothing that names the machine, the time or a path. The same cases give
 //! the same bytes. It loads nothing: its fonts, its pictures, its styles and
-//! its script are all in the file.
+//! its script are all in the file, and Mermaid too, when the build was given
+//! it (`DIAGRAM_REPORT_MERMAID`, which the flake and its shell set): without
+//! it, each case's Mermaid is shown as text.
 //!
 //! ```no_run
 //! let cases = diagram_report::cases(std::path::Path::new("crates/pipeline/cases")).unwrap();
@@ -199,6 +201,9 @@ pub(crate) struct Shown {
     pub still: Result<Vec<u8>, String>,
     /// A pair's diff, animated.
     pub animation: Option<Result<Vec<u8>, String>>,
+    /// The case written as Mermaid: a pair as its second version with what
+    /// changed marked. None for a file to refuse.
+    pub mermaid: Option<Result<String, String>>,
     pub stages: Result<Vec<Stage>, String>,
     /// A file to refuse: the finding its first line expects, and the
     /// findings the reader gave.
@@ -215,6 +220,7 @@ impl Shown {
                 self.still.is_err()
                     || self.stages.is_err()
                     || self.animation.as_ref().is_some_and(|animation| animation.is_err())
+                    || self.mermaid.as_ref().is_some_and(|mermaid| mermaid.is_err())
             }
         }
     }
@@ -239,6 +245,7 @@ fn show(renderer: &Renderer, case: &Case) -> Shown {
             case: case.clone(),
             still: Err(problem.clone()),
             animation: (case.kind == Kind::Diff).then(|| Err(problem.clone())),
+            mermaid: (case.kind != Kind::Invalid).then(|| Err(problem.clone())),
             stages: Err(problem.clone()),
             refused: None,
         };
@@ -253,6 +260,11 @@ fn show(renderer: &Renderer, case: &Case) -> Shown {
                     diagram_pipeline::diff_animation(renderer, before, after, MotionFormat::Gif, FPS, &[])
                         .map_err(text),
                 ),
+                mermaid: Some(
+                    diagram_pipeline::diff_mermaid(before, after, &[], Some(&case.key()))
+                        .map(|written| written.text)
+                        .map_err(text),
+                ),
                 stages: probe::probe(Some(before), after).map_err(text),
                 refused: None,
             }
@@ -263,6 +275,11 @@ fn show(renderer: &Renderer, case: &Case) -> Shown {
                 case: case.clone(),
                 still: diagram_pipeline::still(renderer, source, StillFormat::Png).map_err(text),
                 animation: None,
+                mermaid: Some(
+                    diagram_pipeline::mermaid(source, &[], Some(&case.key()))
+                        .map(|written| written.text)
+                        .map_err(text),
+                ),
                 stages: probe::probe(None, source).map_err(text),
                 refused: None,
             }
@@ -295,6 +312,7 @@ fn show(renderer: &Renderer, case: &Case) -> Shown {
                 case: case.clone(),
                 still: Err("refused: a file to refuse is not drawn".to_string()),
                 animation: None,
+                mermaid: None,
                 stages: Err("refused: a file to refuse has no stages".to_string()),
                 refused: Some(Refused { expected, found, held }),
             }

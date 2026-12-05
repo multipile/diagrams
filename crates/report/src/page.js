@@ -1,11 +1,39 @@
 // The page works without this script: the style shows the case the address
 // names. The script marks that case in the list, switches a case's stage
 // tabs (by click or arrow keys), and traces an id: every line of every
-// stage naming it.
+// stage naming it. When the page holds Mermaid, it draws the Mermaid of the
+// case shown, once: Mermaid measures what it draws, and a hidden case
+// measures nothing.
 (function () {
   var sections = Array.prototype.slice.call(document.querySelectorAll("section.case"));
   var links = Array.prototype.slice.call(document.querySelectorAll(".side a[data-case]"));
   var pick = document.getElementById("pick");
+  var mermaid = window.mermaid;
+  var drawn = 0;
+  if (mermaid) {
+    // On paper in either theme, as the pictures are.
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default" });
+  }
+
+  function draw(section) {
+    if (!mermaid || !section) return;
+    section.querySelectorAll(".card.mermaid:not([data-drawn])").forEach(function (card) {
+      card.dataset.drawn = "true";
+      var into = card.querySelector(".mermaid-drawn");
+      var text = card.querySelector(".mermaid-text");
+      if (!into || !text) return;
+      drawn += 1;
+      mermaid.render("mermaid-" + drawn, text.textContent).then(function (result) {
+        into.innerHTML = result.svg;
+      }, function (error) {
+        var pre = document.createElement("pre");
+        pre.className = "error";
+        pre.textContent = "Mermaid could not draw it: " + (error && error.message ? error.message : error);
+        into.replaceWith(pre);
+        card.querySelector("details").open = true;
+      });
+    });
+  }
 
   function route() {
     var key = "";
@@ -16,6 +44,7 @@
       else a.removeAttribute("aria-current");
     });
     if (pick && chosen) pick.value = chosen.id;
+    draw(chosen);
   }
 
   function tab(section, name, focus) {

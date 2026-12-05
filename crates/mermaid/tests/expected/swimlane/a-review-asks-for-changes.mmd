@@ -1,0 +1,15 @@
+flowchart LR
+  %% A review that asks for changes
+  %% Drawn from swimlane/a-review-asks-for-changes.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["Author"]
+    n2["Push"]
+    n3["Fix"]
+  end
+  subgraph n4 ["Reviewer"]
+    n5["Read by pile<br>pile gitdiff"]
+    n6["Approve"]
+  end
+  n2 --> n5
+  n5 -->|"changes"| n3
+  n3 -->|"push again"| n5
+  n5 --> n6

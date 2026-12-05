@@ -1,0 +1,11 @@
+version = "gitpile/1"
+
+[[edges]]
+type = "relies-on"
+target = "@change"
+title = "reads every element a diagram names, how it changed, and what only the first version had, from"
+
+[[edges]]
+type = "relies-on"
+target = "@format"
+title = "reads the kind of a line or a message, the flow, and a box's look from the diagram of"

@@ -1,0 +1,12 @@
+flowchart TB
+  %% A web app and what it is built on
+  %% Drawn from dependency/a-rank-written-in-a-crossing-order.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  n1["web"]
+  n2["pages"]
+  n3["server"]
+  n4["db"]
+  n5["icons"]
+  n1 --> n2
+  n1 --> n3
+  n2 --> n5
+  n3 --> n4

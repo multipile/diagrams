@@ -1,0 +1,17 @@
+flowchart LR
+  %% How a change reaches main in a slot
+  %% Nobody pushes to main: a merged pull request is the only way in.
+  %% Drawn from swimlane/a-change-reaches-main.diagram: Mermaid lays it out, so it can differ from the picture. Edit the .diagram file, not this.
+  subgraph n1 ["Author"]
+    n2["Branch<br>git switch -c"]
+    n3["Commit"]
+    n4["Open the PR"]
+    n5["Merge<br>squash"]
+  end
+  subgraph n6 ["CI"]
+    n7["Check<br>nix flake check"]
+  end
+  n2 --> n3
+  n3 --> n4
+  n4 -->|"push"| n7
+  n7 -->|"green"| n5
