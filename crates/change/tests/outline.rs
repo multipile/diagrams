@@ -231,6 +231,43 @@ fn every_pair_is_written_with_what_its_header_says_changed() {
             }
         }
         assert_eq!(rows.len(), drawn.len() + gone.len(), "{name}");
+        // What a writer lists of the change: each subject marked once, by
+        // a name it can be read by, counted as the header counts.
+        let changes = marked.changes();
+        let count = |status: Status| changes.iter().filter(|change| change.status == status).count();
+        assert_eq!(
+            (count(Status::Added), count(Status::Removed), count(Status::Changed)),
+            (added, removed, changed),
+            "{name}"
+        );
+        assert!(changes.iter().all(|change| !change.name.is_empty()), "{name}");
+        // The union names every subject of the drawn diagram, and every
+        // one the first version alone had that was removed, each once.
+        let union = marked.union();
+        let mut drawn_ids: Vec<String> = Vec::new();
+        let mut first_ids: Vec<String> = Vec::new();
+        for (_, origin) in union.elements() {
+            if origin.first {
+                first_ids.push(origin.id);
+            } else {
+                drawn_ids.push(origin.id);
+            }
+        }
+        let mut all_drawn: Vec<String> = drawn.iter().map(|named| named.id.clone()).collect();
+        all_drawn.sort();
+        drawn_ids.sort();
+        assert_eq!(drawn_ids, all_drawn, "{name}");
+        // A zone removed from a tier the drawn diagram still has, which a
+        // zone named by its place is when a tier is inserted before it, has
+        // no place to go back to.
+        let mut all_gone: Vec<String> = gone
+            .iter()
+            .filter(|named| named.kind != diagram_change::ElementKind::Zone || first_ids.contains(&named.id))
+            .map(|named| named.id.clone())
+            .collect();
+        all_gone.sort();
+        first_ids.sort();
+        assert_eq!(first_ids, all_gone, "{name}");
         written += 1;
     }
     assert!(written >= 20, "{written} pairs written");
@@ -263,8 +300,8 @@ fn a_pair_is_written_with_each_element_under_what_holds_it() {
   fragment:0 [same] fragment "alt" "cached"
     fragment:0:else [changed] else "missed"
     message:server->server:read cache [same] message "read cache" actor:server → actor:server (case 0)
-    message:server->storage:get [same] message "get" actor:server → actor:storage (case 1)
-    message:storage->server:rows [same] message "rows" actor:storage → actor:server (case 1)
+    message:server->storage:get [same] message "get" actor:server → actor:storage (case 1) (in fragment:0:else)
+    message:storage->server:rows [same] message "rows" actor:storage → actor:server (case 1) (in fragment:0:else)
   message:server->client:page [same] message "page" actor:server → actor:client
 "#
     );
