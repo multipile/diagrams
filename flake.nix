@@ -62,7 +62,25 @@
                 || pkgs.lib.hasSuffix ".css" path
                 || pkgs.lib.hasSuffix ".js" path;
             };
+            # Mermaid, which the report's page embeds to draw each case's
+            # Mermaid: the release mermaid-cli draws with in the
+            # mermaid-parses check, so the two draw the same.
+            mermaid =
+              pkgs.runCommand "mermaid-12.0.0"
+                {
+                  src = pkgs.fetchurl {
+                    url = "https://registry.npmjs.org/mermaid/-/mermaid-12.0.0.tgz";
+                    hash = "sha256-ffHn3lctJup6yl6qew539cqstjVnAG9Ad8J1PXMP/Z0=";
+                  };
+                }
+                ''
+                  tar -xzf $src -C $TMPDIR
+                  mkdir -p $out
+                  cp $TMPDIR/package/dist/mermaid.min.js $TMPDIR/package/LICENSE $out/
+                '';
             common = {
+              # The report's build embeds it.
+              DIAGRAM_REPORT_MERMAID = "${mermaid}/mermaid.min.js";
               inherit src;
               strictDeps = true;
               pname = "diagrams";
@@ -87,6 +105,7 @@
           in
           f {
             inherit
+              mermaid
               pkgs
               toolchain
               craneLib
@@ -199,9 +218,18 @@
       );
 
       devShells = forAll (
-        { pkgs, toolchain, ... }:
         {
-          default = pkgs.mkShell { packages = [ toolchain ]; };
+          pkgs,
+          toolchain,
+          mermaid,
+          ...
+        }:
+        {
+          default = pkgs.mkShell {
+            packages = [ toolchain ];
+            # The report's build embeds Mermaid from here, as the flake's does.
+            DIAGRAM_REPORT_MERMAID = "${mermaid}/mermaid.min.js";
+          };
         }
       );
 

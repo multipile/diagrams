@@ -180,3 +180,28 @@ fn two_runs_of_the_command_write_the_same_page() {
         "two runs wrote different pages"
     );
 }
+
+#[test]
+fn every_case_but_a_file_to_refuse_shows_its_mermaid_and_the_page_holds_mermaid_when_built_with_it() {
+    let page = report(&chosen(&[
+        "diff/a-call-is-inserted",
+        "state/an-issue",
+        "invalid/cell-taken",
+    ]));
+    assert_eq!(page.matches("<div class=\"card mermaid\">").count(), 2);
+    assert!(page.contains("<pre class=\"mermaid-text\">sequenceDiagram\n"));
+    assert!(page.contains("<pre class=\"mermaid-text\">stateDiagram-v2\n"));
+    // A pair is written with what changed marked.
+    assert!(page.contains("n1-&gt;&gt;n2: + sign in"));
+    let embedded = page.contains("globalThis[\"mermaid\"]");
+    match option_env!("DIAGRAM_REPORT_MERMAID") {
+        Some(path) if !path.is_empty() => {
+            assert!(embedded, "built with {path}, the page holds Mermaid");
+            assert!(page.contains("<div class=\"mermaid-drawn img\"></div>"));
+        }
+        _ => {
+            assert!(!embedded);
+            assert!(page.contains("This page was built without Mermaid"));
+        }
+    }
+}
