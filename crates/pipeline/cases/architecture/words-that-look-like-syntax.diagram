@@ -1,5 +1,6 @@
 diagram architecture version=1 {
   title "Words that look like syntax"
+  note "A note with a ``` fence and %%{init}%% in it."
   desc "Each box, zone and line says what a writer of another format could take for its own syntax, which must be drawn as written."
   flow right
 

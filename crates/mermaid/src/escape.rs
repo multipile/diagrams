@@ -35,7 +35,9 @@ pub(crate) fn text(text: &str) -> String {
 }
 
 /// `text` as the rest of a `%%` comment: on one line, with nothing drawn
-/// as nothing, and no `%%` in it, so that no directive can be read in it.
+/// as nothing, and no `%%` in it, so that no directive can be read in it,
+/// and no backtick, so that it cannot close a Markdown fence around the
+/// Mermaid.
 pub(crate) fn comment(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -48,7 +50,7 @@ pub(crate) fn comment(text: &str) -> String {
     while out.contains("%%") {
         out = out.replace("%%", "% %");
     }
-    out.replace('{', "(").replace('}', ")")
+    out.replace('{', "(").replace('}', ")").replace('`', "'")
 }
 
 #[cfg(test)]
@@ -75,5 +77,6 @@ mod tests {
     fn a_comment_holds_no_directive() {
         assert_eq!(comment("x %%{init: {}}%% y\nz"), "x % %(init: ())% % y z");
         assert_eq!(comment("%%%"), "% % %");
+        assert_eq!(comment("a ``` fence"), "a ''' fence");
     }
 }
