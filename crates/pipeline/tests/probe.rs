@@ -35,7 +35,11 @@ fn named_in(stage: &Stage, key: &str) -> BTreeSet<String> {
 /// subject's is one the subjects stage lists.
 fn ids_line_up(name: &str, stages: &[Stage]) {
     let stage = |name: &str| stages.iter().find(|stage| stage.name == name);
-    let subjects = ids(stage("subjects").unwrap());
+    // A subject is named by its id in the drawn diagram, and, when the
+    // first version names it otherwise, by that id there too.
+    let firsts = named_in(stage("subjects").unwrap(), "first");
+    let mut subjects = ids(stage("subjects").unwrap());
+    subjects.extend(firsts.iter().map(String::as_str).filter(|id| *id != "-"));
     let scenes: Vec<&Stage> = stages.iter().filter(|stage| stage.name.starts_with("scene")).collect();
     // The union's scene names each element as the union does, which is not
     // always as its own version does: the union stage says which it is.

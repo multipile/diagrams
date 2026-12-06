@@ -3,7 +3,7 @@ version = "gitpile/1"
 [[edges]]
 type = "relies-on"
 target = "@change"
-title = "reads every element a diagram names, how it changed, and what only the first version had, from"
+title = "reads the two versions as one diagram, its union, with every element of it and how it changed, from"
 
 [[edges]]
 type = "relies-on"

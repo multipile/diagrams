@@ -257,14 +257,7 @@ fn every_pair_is_written_with_what_its_header_says_changed() {
         all_drawn.sort();
         drawn_ids.sort();
         assert_eq!(drawn_ids, all_drawn, "{name}");
-        // A zone removed from a tier the drawn diagram still has, which a
-        // zone named by its place is when a tier is inserted before it, has
-        // no place to go back to.
-        let mut all_gone: Vec<String> = gone
-            .iter()
-            .filter(|named| named.kind != diagram_change::ElementKind::Zone || first_ids.contains(&named.id))
-            .map(|named| named.id.clone())
-            .collect();
+        let mut all_gone: Vec<String> = gone.iter().map(|named| named.id.clone()).collect();
         all_gone.sort();
         first_ids.sort();
         assert_eq!(first_ids, all_gone, "{name}");
@@ -278,7 +271,7 @@ fn a_pair_is_written_with_each_element_under_what_holds_it() {
     assert_eq!(
         outline(&pair("a-tier-is-inserted-before-a-zone")),
         r#"architecture "A web app and its API" (compared)
-  zone:2 [added] zone "cloud"
+  zone:2 [same] zone "cloud"
     box:api [same] box "api"
     box:db [same] box "database"
   box:web [same] box "web app"
@@ -286,7 +279,6 @@ fn a_pair_is_written_with_each_element_under_what_holds_it() {
   line:web->gate [added] line "calls" box:web → box:gate
   line:gate->api [added] line "forwards" box:gate → box:api
   line:api->db [same] line "reads" box:api → box:db
-  zone:1 [removed] zone "cloud"
   line:web->api [removed] line "calls" box:web → box:api
 "#
     );

@@ -53,14 +53,17 @@
 //! | treemap | a part | the item; its value; its short name | its rank by size |
 //! | | `measure`, `source` | what it says | — |
 //!
-//! Elements are matched by the id [`crate::id`] gives them. An id named
-//! by its place ([`crate::id`] says which) is compared by its place:
-//! inserting a zone, a fragment or a level before another marks the later
-//! ones changed, and the last added. Of the elements that repeat an id,
-//! such as two messages with the same ends and label, `#2` in one version
-//! need not be `#2` in the other: they are lined up in the order written,
-//! by the longest run the two versions share, before any is marked, so that
-//! inserting a repeat marks the one inserted.
+//! Elements are matched by the id [`crate::id`] gives them. Of the
+//! elements that repeat an id, such as two messages with the same ends and
+//! label, `#2` in one version need not be `#2` in the other: they are lined
+//! up in the order written, by the longest run the two versions share,
+//! before any is marked, so that inserting a repeat marks the one
+//! inserted. Zones and fragments, whose ids are their places, are lined up
+//! the same way, by what each says, so that inserting a tier before a zone,
+//! or a fragment before another, marks only the one inserted; an else case
+//! is the else case of the fragment its fragment is. A nested level's place
+//! is its key, and it is compared by its place: inserting a level marks the
+//! later ones changed, and the last added.
 //!
 //! A state's start and its end, and an alt's else case, are subjects of
 //! their own, apart from the state or the fragment the file writes them
@@ -475,6 +478,32 @@ fn report(old: &[Entry], new: &[Entry]) -> Report {
 /// versions share in order, and those of one id still left are paired in
 /// the order written.
 fn align(old: &[Entry], new: &[Entry]) -> Vec<(usize, usize)> {
+    let mut pairs = line_up(old, new);
+    // An else case is the same as the one of the fragment its fragment is.
+    let is_else = |entry: &Entry| entry.named.kind == ElementKind::Else;
+    pairs.retain(|(b, a)| !is_else(&old[*b]) && !is_else(&new[*a]));
+    for (a, entry) in new.iter().enumerate().filter(|(_, entry)| is_else(entry)) {
+        let fragment = |entries: &[Entry], id: &str| entries.iter().position(|e| e.named.id == id);
+        let Some(af) = fragment(new, &entry.named.within[0]) else {
+            continue;
+        };
+        let Some(&(bf, _)) = pairs.iter().find(|(_, a)| *a == af) else {
+            continue;
+        };
+        if let Some(b) = old
+            .iter()
+            .position(|e| is_else(e) && e.named.within[0] == old[bf].named.id)
+        {
+            pairs.push((b, a));
+        }
+    }
+    pairs.sort();
+    pairs
+}
+
+/// The pairs [`align`] starts from: each element by its id, or, for those
+/// that repeat an id or are named by their place, lined up in order.
+fn line_up(old: &[Entry], new: &[Entry]) -> Vec<(usize, usize)> {
     let mut count: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     for entry in old {
         count.entry(&entry.base).or_default().0 += 1;
@@ -1044,6 +1073,20 @@ mod tests {
         let guard = compared_marked("sequence", &alt("miss"), &alt("else"));
         let names: Vec<String> = guard.changes().into_iter().map(|change| change.name).collect();
         assert_eq!(names, vec!["alt [else]"]);
+    }
+
+    #[test]
+    fn a_fragment_inserted_before_another_marks_only_itself() {
+        let again = "  loop \"again\" {\n    call a b \"x\"\n  }";
+        let before = format!("  actor a\n  actor b\n{again}");
+        let after = format!("  actor a\n  actor b\n  opt \"first\" {{\n    call a b \"z\"\n  }}\n{again}");
+        let marked = compared_marked("sequence", &before, &after);
+        // The loop is fragment:1 now, and the same fragment as fragment:0
+        // was.
+        assert_eq!(marked.first("fragment:1"), Some("fragment:0"));
+        assert_eq!(marked.status("fragment:1"), Status::Same);
+        assert_eq!(marked.status("fragment:0"), Status::Added);
+        assert!(marked.report().removed.is_empty(), "{:?}", marked.report());
     }
 
     #[test]

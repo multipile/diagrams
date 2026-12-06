@@ -1,4 +1,4 @@
-// diff: added=4 removed=2 changed=0
+// diff: added=3 removed=1 changed=0
 diagram architecture version=1 {
   title "A web app and its API"
   desc "The web app calls the API through a gateway, and the API reads the database inside the cloud."

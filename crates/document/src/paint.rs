@@ -27,7 +27,11 @@ pub fn document(scene: &Scene, animation: Animation) -> Document {
             Animation::None => None,
             Animation::Reveal => Some(painter.reveal(element.step)),
         };
-        nodes.push(painter.element(element, Status::Same, &Marking::None).with_track(track));
+        nodes.push(
+            painter
+                .element(element, Status::Same, &Marking::None, false)
+                .with_track(track),
+        );
     }
     nodes.extend(note(scene, 0));
     Document {
@@ -92,7 +96,7 @@ pub fn diff_document(diff: &Diff, animated: bool) -> Document {
         };
         nodes.push(
             painter
-                .element(&item.element, diff.status(item), &marking)
+                .element(&item.element, diff.status(item), &marking, diff.badged(item))
                 .with_track(track),
         );
     }
@@ -182,7 +186,9 @@ impl Painter {
         track
     }
 
-    fn element(&mut self, element: &Element, status: Status, marking: &Marking) -> Node {
+    /// An element drawn, marked with `status`, and with its subject's
+    /// badge when `badged`.
+    fn element(&mut self, element: &Element, status: Status, marking: &Marking, badged: bool) -> Node {
         let mut node = match &element.shape {
             Shape::Box(shape) => box_node(shape, status, marking),
             Shape::Region(shape) => region_node(shape),
@@ -200,7 +206,7 @@ impl Painter {
                 .with_children(vec![Node::text(mono(&shape.text, 9.0, color))])
             }
             Shape::Dot(shape) => dot(shape),
-            Shape::Line(shape) => line_node(shape, status, marking, self.marks.get(&element.id).copied()),
+            Shape::Line(shape) => line_node(shape, status, marking, self.marks.get(&element.id).copied(), badged),
         };
         node.id = Some(element.id.clone());
         match &element.shape {
@@ -222,7 +228,7 @@ impl Painter {
             node.style.opacity = Some(0.4);
         }
         // A badge on what changed, at the top left of a box or a region.
-        if status != Status::Same && !matches!(element.shape, Shape::Line(_)) {
+        if badged && status != Status::Same && !matches!(element.shape, Shape::Line(_)) {
             let track = match marking {
                 Marking::Animated { track } => *track,
                 _ => None,
@@ -562,7 +568,7 @@ fn dot(shape: &scene::DotShape) -> Node {
 /// each bend a box with two borders and one rounded corner, and the
 /// arrowhead a box whose borders meet in a triangle, or two borders turned
 /// to a point.
-fn line_node(shape: &LineShape, status: Status, marking: &Marking, mark: Option<Point>) -> Node {
+fn line_node(shape: &LineShape, status: Status, marking: &Marking, mark: Option<Point>, badged: bool) -> Node {
     let bounds = Shape::Line(shape.clone()).bounds().grow(8);
     let (ox, oy) = (bounds.x, bounds.y);
     let still = matches!(marking, Marking::Still | Marking::Ghost);
@@ -614,7 +620,7 @@ fn line_node(shape: &LineShape, status: Status, marking: &Marking, mark: Option<
             Point::new(at.x - ox + 4, at.y - oy - 8)
         }
     };
-    if status != Status::Same && !matches!(marking, Marking::None) {
+    if badged && status != Status::Same && !matches!(marking, Marking::None) {
         let track = match marking {
             Marking::Animated { track } => *track,
             _ => None,
@@ -763,7 +769,7 @@ fn marks<'e>(
         let Shape::Line(line) = &element.shape else {
             continue;
         };
-        if diff.status(item) == Status::Same {
+        if diff.status(item) == Status::Same || !diff.badged(item) {
             continue;
         }
         let clear = |rect: Rect| {

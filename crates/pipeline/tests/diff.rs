@@ -620,12 +620,10 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
         ),
         // A lifeline draws no subject, so a renamed actor's is not marked.
         ("an-actor-is-renamed", &[("actor:client", "changed")]),
-        // The second case's guard changed: the else case is changed, drawn
-        // as the divider and the guard under it, and the fragment is not.
-        (
-            "an-alt-guard-changes",
-            &[("fragment:0:else", "changed"), ("fragment:0:guard", "changed")],
-        ),
+        // The second case's guard changed: the else case is changed, and the
+        // fragment is not. The else case is drawn as the divider and the
+        // guard under it, and badged once, on the divider.
+        ("an-alt-guard-changes", &[("fragment:0:else", "changed")]),
         // An opt becomes an alt with a second case: the fragment is
         // changed, and the else case, its divider and guard, and its
         // messages are added. The bar its call opens is not marked.
@@ -634,28 +632,23 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
             &[
                 ("fragment:0", "changed"),
                 ("fragment:0:else", "added"),
-                ("fragment:0:guard", "added"),
                 ("message:server->storage:get", "added"),
                 ("message:storage->server:rows", "added"),
             ],
         ),
         // A diagram has one start: when another state starts, the start,
         // its dot and line, is changed, and neither state is.
-        ("the-start-moves", &[("line:start", "changed"), ("start", "changed")]),
+        ("the-start-moves", &[("start", "changed")]),
         // The note of `any` names the state renamed, and is not marked;
         // nor is the state's end dot, since it still ends.
         ("the-target-of-any-is-renamed", &[("state:cancelled", "changed")]),
-        // A state that comes to end is the same, and its end, the ringed
+        // A subject drawn in parts is badged once, on what draws it whole:
+        // an end on its dot, the start on its dot, an else case on its
+        // divider. A state that comes to end is the same, and its end, the ringed
         // dot and the line to it, is added.
-        (
-            "a-state-becomes-an-end",
-            &[("end:failed", "added"), ("line:end:failed", "added")],
-        ),
+        ("a-state-becomes-an-end", &[("end:failed", "added")]),
         // A state that no longer ends is the same, and its end is removed.
-        (
-            "a-state-stops-ending",
-            &[("end:failed", "removed"), ("line:end:failed", "removed")],
-        ),
+        ("a-state-stops-ending", &[("end:failed", "removed")]),
         // An alt becomes an opt: its else case goes, with its divider, its
         // guard and its messages. The bar its call opened is not marked.
         (
@@ -663,7 +656,6 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
             &[
                 ("fragment:0", "changed"),
                 ("fragment:0:else", "removed"),
-                ("fragment:0:guard", "removed"),
                 ("message:server->storage:get", "removed"),
                 ("message:storage->server:rows", "removed"),
             ],
@@ -686,7 +678,6 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
             "a-state-that-ends-is-removed",
             &[
                 ("end:failed", "removed"),
-                ("line:end:failed", "removed"),
                 ("state:failed", "removed"),
                 ("transition:running->failed:crash", "removed"),
             ],
@@ -720,7 +711,6 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
             &[
                 ("fragment:0", "changed"),
                 ("fragment:0:else", "removed"),
-                ("fragment:0:guard", "removed"),
                 ("message:a->b:p", "added"),
                 ("message:a->b:q", "added"),
                 ("message:a->b:w", "added"),
@@ -741,8 +731,8 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
         // Where an element stands is no change.
         ("a-step-changes-lane", &[]),
         ("the-main-path-moves", &[]),
-        // A zone is named by the place of its tier: its old id is only
-        // listed, since the zone is still there, and its new one added.
+        // A zone is named by the place of its tier, and lined up by what
+        // it says: the cloud is the same zone, though its tier moved on.
         // The line the gateway took the place of is drawn removed.
         (
             "a-tier-is-inserted-before-a-zone",
@@ -751,7 +741,6 @@ fn a_change_is_marked_on_what_the_file_says_changed() {
                 ("line:gate->api", "added"),
                 ("line:web->api", "removed"),
                 ("line:web->gate", "added"),
-                ("zone:2", "added"),
             ],
         ),
     ];

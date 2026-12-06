@@ -158,7 +158,9 @@ pub(crate) fn entries(diagram: &Diagram) -> Vec<Entry> {
                 if let Some(zone) = &tier.zone {
                     let said = format!("{:?}|{}", zone.label, zone.trust);
                     let label = vec![zone.label.clone()];
-                    all.shape(id::zone(index), None, ElementKind::Zone, label, None, said, vec![]);
+                    // Named by its place, it is lined up by what it says.
+                    let base = Some("zone".to_string());
+                    all.shape(id::zone(index), base, ElementKind::Zone, label, None, said, vec![]);
                     all.at(tier.span);
                 }
             }
@@ -448,7 +450,9 @@ fn walk(
                     FragmentKind::Alt => "alt",
                 };
                 let label = vec![word.to_string(), guard];
-                all.shape(id.clone(), None, ElementKind::Fragment, label, None, said, holder());
+                // Named by its place, it is lined up by what it says.
+                let base = Some("fragment".to_string());
+                all.shape(id.clone(), base, ElementKind::Fragment, label, None, said, holder());
                 all.at(fragment.span);
                 all.entries.last_mut().unwrap().named.case = case;
                 if let Some(second) = fragment.cases.get(1) {
