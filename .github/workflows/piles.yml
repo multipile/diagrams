@@ -1,0 +1,30 @@
+name: piles
+
+# Each pull request shown by pile, with multipile/generate-pile-diff-action
+# and the pile release it installs by default: one comment with the piles
+# the pull request changed, each with what the pile is for, kept up to date
+# on every push.
+on:
+  pull_request:
+    # edited: a new base, or a new description.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+  pull-requests: write # for the comment
+
+concurrency:
+  group: piles-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  piles:
+    runs-on: ubuntu-latest
+    steps:
+      # The pull request's own head, with its history, so pile can find
+      # where it left its base.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: multipile/generate-pile-diff-action@v0
